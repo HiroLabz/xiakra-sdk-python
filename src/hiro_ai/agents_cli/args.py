@@ -1,0 +1,64 @@
+"""The ``hiro agents`` command line, parsed: which command, which argument, which flags."""
+
+from __future__ import annotations
+
+from typing import NamedTuple
+
+AGENTS = "agents"
+EXPORT, IMPORT, VALIDATE = "export", "import", "validate"
+USAGE = (
+    "usage: hiro agents export <agent-id> [--format yaml|json] [--source draft|live] "
+    "[--out PATH]\n"
+    "       hiro agents import <file> [--no-sample-documents]\n"
+    "       hiro agents validate <file>"
+)
+VALUE_FLAGS = {"--format", "--source", "--out"}
+FLAGS_BY_COMMAND = {
+    EXPORT: {"--format", "--source", "--out"},
+    IMPORT: {"--no-sample-documents"},
+    VALIDATE: set(),
+}
+FORMATS = {"yaml", "json"}
+SOURCES = {"draft", "live"}
+
+
+class AgentsArgs(NamedTuple):
+    """One parsed command line."""
+
+    command: str
+    target: str
+    options: dict[str, str]
+    no_sample_documents: bool
+
+
+def parse_args(argv: list[str]) -> AgentsArgs:
+    """Read ``agents <command> <target> [flags]``; ``ValueError`` names what is wrong."""
+    if len(argv) < 2 or argv[0] != AGENTS or argv[1] not in FLAGS_BY_COMMAND:
+        raise ValueError(USAGE)
+    command, rest = argv[1], argv[2:]
+    options: dict[str, str] = {}
+    switches: set[str] = set()
+    targets: list[str] = []
+    index = 0
+    while index < len(rest):
+        token = rest[index]
+        if token.startswith("--"):
+            if token not in FLAGS_BY_COMMAND[command]:
+                raise ValueError(f"hiro agents {command} does not take {token}.\n{USAGE}")
+            if token in VALUE_FLAGS:
+                if index + 1 >= len(rest):
+                    raise ValueError(f"{token} needs a value.\n{USAGE}")
+                options[token] = rest[index + 1]
+                index += 2
+                continue
+            switches.add(token)
+        else:
+            targets.append(token)
+        index += 1
+    if len(targets) != 1:
+        raise ValueError(f"hiro agents {command} needs exactly one argument.\n{USAGE}")
+    if options.get("--format", "yaml") not in FORMATS:
+        raise ValueError(f"--format must be yaml or json.\n{USAGE}")
+    if options.get("--source", "draft") not in SOURCES:
+        raise ValueError(f"--source must be draft or live.\n{USAGE}")
+    return AgentsArgs(command, targets[0], options, "--no-sample-documents" in switches)

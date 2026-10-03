@@ -1,0 +1,577 @@
+# hiro-ai — Python SDK
+
+A typed client for your Hiro workspace's agents, plus `hiro generate`, which writes a
+module with one handle per agent so an editor (or an AI coding tool) can see which
+agents exist and what they return without a network call.
+
+```bash
+pip install hiro-ai
+export HIRO_API_KEY=hiro_sk_...
+hiro generate --out hiro_generated.py
+```
+
+```python
+from hiro_generated import support_bot
+
+answer = support_bot.ask("do you ship to Canada?", user="u_123")
+if answer is not None:                  # None when the run paused for human input
+    print(answer["answer"])
+```
+
+Every handle carries the agent's **id**; the slug only ever names the Python
+attribute, so renaming an agent in the console never silently retargets a call. Commit
+the generated file — it is what makes the agent surface reviewable in a diff.
+
+The distribution is `hiro-ai`; the import package is `hiro_ai`. They differ because
+PyPI already serves an unrelated project that installs top-level `hiro`, and two
+distributions owning one package silently overwrite each other.
+
+## Building agents from your coding agent
+
+One command registers this workspace's MCP server with whichever coding agents you have
+installed, so you can build Hiro agents from inside the tool you are already in:
+
+```bash
+export HIRO_API_KEY=hiro_sk_...     # scopes: mcp:control:read mcp:control:write devspace:write
+hiro mcp configure                  # or: uvx --from hiro-ai hiro mcp configure
+```
+
+Detected hosts are registered; the rest are skipped. Supported: **Claude Code**,
+**Cursor**, **Codex**, **VS Code**, **opencode**, **Windsurf**. Re-running is a no-op, so
+it is safe as step one of a README.
+
+```bash
+hiro mcp status                     # what is registered where; never prints your key
+```
+
+Then, in your editor: *"create a Hiro agent that triages support email, then wire it into
+this repo."* The agent gets `hiro_discover_capabilities` to find real module and tool keys,
+`hiro_create_agent` / `hiro_update_agent` to build one, and `hiro_scaffold_client` to write
+the calling code into your project.
+
+New agents are created as **drafts** — nothing serves traffic until you publish it.
+
+> `configure` writes your API key into each host's config file (for example
+> `~/.cursor/mcp.json`) and prints every file it touched. Those files are secrets: do not
+> commit them. Give the key exactly the scopes `mcp:control:read mcp:control:write
+> devspace:write`: one key then serves Claude Code (reading and building agents, and editing
+> Dev space tools) and `hiro tools` below, and nothing else.
+>
+> **Codex is the exception.** It has no inline-header option — it reads the token from an
+> environment variable — so its config holds no secret and is not named in that warning.
+> Export `HIRO_API_KEY` in the shell that starts Codex, or the server is registered but
+> unauthenticated. `configure` prints this reminder; `codex mcp list` should show
+> `Auth: Bearer token`, not `Unsupported`.
+
+## Build a custom tool
+
+When no built-in tool does what your agent needs, write one in Python. A Dev space project
+holds one tool: a function in `main.py` marked with `@tool`. Hiro runs it in a sandbox and
+makes every web request on its behalf, so the code only reaches the websites it declares
+and never sees a secret value. The code may import the Python standard library,
+`hiro_ai.tools` and its own project files, nothing else.
+
+`hiro tools` works on the same files as the console editor and Claude Code. It needs an API
+key with the `devspace:write` scope; the key below also serves `hiro mcp configure`.
+
+```bash
+export HIRO_API_KEY=hiro_sk_...     # scopes: mcp:control:read mcp:control:write devspace:write
+```
+
+### 1. Start a project
+
+```bash
+hiro tools init "Weather" --template web_api     # templates: blank, web_api, calculator
+cd weather
+```
+
+This creates the project in your workspace and writes its files, plus:
+
+- `.hiro/project.json`: the project id and the revision of every file at the last sync.
+  It holds no secret and ignores itself (`.hiro/.gitignore`).
+- `.gitignore` (only if the folder has none) listing `.env` and `__pycache__/`.
+
+To work on a project someone already created, attach to it instead:
+`hiro tools init --project <project-id> --dir weather`.
+
+### 2. Write the tool
+
+Replace `main.py` with a tool that calls a declared website with a secret:
+
+```python
+"""Current weather for a city, from OpenWeatherMap."""
+
+from hiro_ai.tools import Context, ToolError, tool
+
+
+@tool(
+    name="current_weather",
+    description="Current weather for a city.",
+    hosts=["api.openweathermap.org"],
+    secrets={"OPENWEATHER_KEY": ["api.openweathermap.org"]},
+)
+def current_weather(ctx: Context, city: str, units: str = "metric") -> dict:
+    """Current weather for a city.
+
+    Args:
+        city: City name, for example "Manila".
+        units: metric or imperial.
+    """
+    response = ctx.http.get(
+        "https://api.openweathermap.org/data/2.5/weather",
+        params={"q": city, "units": units, "appid": ctx.secret("OPENWEATHER_KEY")},
+    )
+    if response.status == 404:
+        raise ToolError(f"No city called {city}.")
+    response.raise_for_status()
+    data = response.json()
+    ctx.log(f"Got the weather for {data['name']}.")
+    return {
+        "city": data["name"],
+        "temperature": data["main"]["temp"],
+        "conditions": data["weather"][0]["description"],
+    }
+```
+
+What each part does:
+
+- `hosts` lists every website the code may call (`*.example.com` covers subdomains). Only
+  `https://` is allowed and redirects are not followed.
+- `secrets` names each secret and, optionally, the hosts it may be sent to.
+  `ctx.secret("OPENWEATHER_KEY")` returns a placeholder, not the value; Hiro swaps the value
+  in as the request leaves and masks it in anything that comes back.
+- The arguments after `ctx` become the tool's inputs, typed by their annotations (`str`,
+  `int`, `float`, `bool`, `list`, `dict`), described by the docstring's `Args:` section.
+- The return value must be JSON. Raise `ToolError("...")` to fail with a message the agent
+  reads. `ctx.log(...)` lines show up in every run's output.
+
+`@tool` returns your function unchanged, so you can unit-test it with any fake `ctx`.
+
+### 3. Run it locally
+
+```bash
+echo 'OPENWEATHER_KEY=your-openweathermap-key' > .env
+hiro tools run --args '{"city": "Manila"}'
+```
+
+```
+Running locally: web requests go straight from this machine, still only to the hosts ...
+Result:
+{
+  "city": "Manila",
+  "temperature": 31.2,
+  "conditions": "scattered clouds"
+}
+Logs:
+  [info] Got the weather for Manila.
+Web requests:
+  1. GET https://api.openweathermap.org/data/2.5/weather?q=Manila&units=metric&appid=%7B%7Bsecret%3AOPENWEATHER_KEY%7D%7D -> 200 in 412 ms
+Finished in 420 ms.
+```
+
+A local run executes `main.py` in this Python process. `ctx.http` calls the website
+directly from your machine, with the same limits as on Hiro: https only, declared hosts
+only, each secret only to its hosts. Secrets come from `HIRO_TOOL_SECRET_<NAME>`
+environment variables or from the project's `.env` (`NAME=value` or
+`HIRO_TOOL_SECRET_NAME=value`; the environment wins). `.env` is a hidden file, so it is
+never pushed. Use `--args-file args.json` for longer inputs. The standard-library-only
+import rule is not enforced locally; Hiro checks it when you push and on every server run.
+
+### 4. Push
+
+```bash
+hiro tools push
+```
+
+`push` sends every file whose content changed since the last sync, and deletes files you
+removed, all in one step. Each file carries the revision it was based on. If someone
+changed one of those files in the console editor or through Claude Code since then, the
+whole push is refused and nothing is overwritten:
+
+```
+Push refused. These files changed on the server since your last sync:
+  main.py: changed on the server (now at revision 12)
+Nothing was pushed. Run hiro tools pull, merge, then push again.
+```
+
+`hiro tools pull` brings down changes made elsewhere. It will not overwrite a file you
+edited locally since the last sync; it lists those and writes nothing. Copy your edits
+aside, run `hiro tools pull --force` to take the server's version, merge, and push.
+`hiro tools push --force` replaces the server's files with yours instead.
+
+Only `.py`, `.md`, `.txt` and `.json` files are pushed. Hidden files (`.env`, `.hiro/`),
+`__pycache__/` and virtualenv folders stay on your machine. After a push the CLI prints any
+problem Hiro found in `main.py` (an undeclared import, a missing `@tool`) and a console link.
+
+### 5. Test it on Hiro and turn it on
+
+Open the console link `push` printed (`<console>/dev-space/<project-id>`):
+
+1. **Secrets:** set `OPENWEATHER_KEY`. Secrets are set only in the console, never through
+   an API key, and the console never shows a value again.
+2. **Test:** run the tool with sample arguments. It runs in Hiro's sandbox in test mode,
+   and the output lists every web request it made, with secrets masked.
+3. **Save a version**, run a passing test on it, then **turn it on**. The tool then appears
+   on the Tools page and can be given to agents.
+
+To test on Hiro from the terminal, `hiro tools run --remote --args '{"city": "Manila"}'`
+pushes first, then runs the project in the sandbox with the secrets set in the console.
+
+### 6. Edit it from Claude Code
+
+`hiro mcp configure` (above) also gives Claude Code the Dev space tools:
+`hiro_devspace_list_projects`, `hiro_devspace_list_files`, `hiro_devspace_read_file`,
+`hiro_devspace_write_file`, `hiro_devspace_delete_file`, `hiro_devspace_create_project`
+and `hiro_devspace_run_test`. Ask it to *"add a `forecast_days` argument to the weather
+tool and test it"*. Each write carries the revision Claude Code read, so it can never
+overwrite an edit made in the browser; changes appear live in an open console editor. The
+read tools need `mcp:control:read`, the write tools and test runs `mcp:control:write`, and
+`hiro tools` needs `devspace:write`, which is why the one key carries all three. Run
+`hiro tools pull` afterwards to bring Claude Code's edits into your folder.
+
+## Agent spec: export, import, validate
+
+Every agent can be written out as one versioned document, `apiVersion: hiro.ai/v1`, in YAML
+or JSON. The same format is used for import and for Marketplace listings, and it never
+carries a credential: header values become `{{credential:...}}` placeholders. The full
+reference is at https://docs.hiro.ai/reference/agent-spec/.
+
+```python
+from hiro_ai import Client
+
+with Client() as client:
+    exported = client.agent("<agent id>").spec.get(format="yaml", source="draft")
+    open(exported["filename"], "w").write(exported["document"])
+
+    checked = client.agent_specs.validate(exported["document"])
+    imported = client.agent_specs.import_spec(exported["document"])
+    print(imported["agent"]["id"], [item["label"] for item in imported["checklist"]])
+```
+
+`agent.spec.diff(document)` previews what saving a document as the draft would change and
+`agent.spec.save_draft(document)` stages it; publishing stays explicit. An agent bought on
+the Marketplace answers 403 `agent_sealed`: you can run and change your copy, not export it.
+
+From the command line (`HIRO_API_KEY` must be allowed to manage agents for `import`):
+
+```bash
+hiro agents export <agent-id> --format yaml --out support.agent.yaml
+hiro agents validate support.agent.yaml
+hiro agents import support.agent.yaml --no-sample-documents
+```
+
+## Generating
+
+`hiro generate` reads your workspace manifest and emits one module: a `TypedDict` per
+agent's `output_schema`, a row type per agent-owned table, a handle per agent, and a
+`hiro` root that collects them. Re-run it after changing an agent's schema and mypy
+fails on every call site that no longer matches.
+
+```bash
+hiro generate                           # writes hiro_generated.py
+hiro generate --out api.py              # somewhere else
+hiro generate --check                   # CI: non-zero when the file is stale
+```
+
+## Runtime
+
+```python
+from hiro_ai import Client, AsyncClient
+
+client = Client()                       # HIRO_API_KEY, HIRO_API_BASE, HIRO_PRODUCT
+agent = client.agent("3f1a6c22-0f4e-4b5a-9c3d-2e6f8a1b4c5d")
+
+agent.ask("hi")                         # the structured output, or None if paused
+agent.run("hi")                         # the whole envelope, including the ids
+agent.resume(ResumeTarget(conversation="c_1", thread="t_1"), "yes")
+
+agent.knowledge.search("refunds")
+agent.runs.list(limit=25, offset=50)    # every collection pages
+agent.tables.rows("tbl_1").insert({"subject": "Damaged"})
+agent.memory.add("prefers email", user="u_123")   # your own id, not a Hiro row id
+```
+
+### Capabilities
+
+An agent carries two capability lists, and they are *not* interchangeable:
+`enabled_modules` holds MODULE keys and picks how a turn is routed, `enabled_tools`
+holds TOOL keys and picks what that turn can call. Each has its own catalog.
+
+```python
+client.catalog.modules()                # assignable as enabled_modules
+client.catalog.tools()                  # assignable as enabled_tools
+
+agent.capabilities()                    # {"modules": [...], "tools": [...]}
+agent.set_capabilities(modules=["summarize"])          # tools left untouched
+agent.set_capabilities(tools=[NO_TOOLS_KEY])           # grant no tools at all
+
+agent.runtime_manifest(source="draft")  # what a release actually resolves to
+```
+
+`set_capabilities` is keyword-only on purpose. An omitted list is never sent, because
+`enabled_tools: []` does not mean "no tools" — it means *every* tool.
+
+`AsyncClient` has the identical surface with awaitables and `async for`.
+
+One client keeps one pooled connection, so a hundred calls pay one TLS handshake. Close
+it when you are done — or let a `with` block do it. Pass your own `httpx` client
+(proxies, mTLS, a recorded transport) and the SDK will use it as given and never close
+it, because its lifetime is yours:
+
+```python
+with Client() as client:                # client.close() / await client.aclose()
+    client.agents.list()
+
+Client(http_client=httpx.Client(proxy="http://localhost:8080"))
+```
+
+Transient failures are retried with exponential backoff and full jitter, honouring a
+server's `Retry-After` when it sends one. Connection resets are retried too — but never
+on a write the API does not deduplicate, because a lost response is not proof the run
+did not already happen.
+
+`client.isolated_agent(id)` is the same handle for an agent that partitions data per end
+user: it refuses a run that arrives without a `user` rather than writing to the wrong
+partition.
+
+Anything the facade does not name is still reachable through the same transport:
+
+```python
+client.raw.get("/v1/agents?limit=100")
+client.raw.post("/v1/agents", {"name": "Refund Bot"})
+```
+
+## Streaming
+
+`stream()` yields the API's own named SSE frames — `status`, `token`, `thinking`,
+`tool`, `needs_input`, `result`, `error`, `done` — each carrying that frame's payload.
+
+```python
+for frame in agent.stream("where is order #4471?", user="u_123"):
+    if frame.event == "token":
+        print(frame.data["text"], end="")
+    elif frame.event == "tool":
+        print(f"[{frame.data['name']}]")
+    elif frame.event == "result":
+        print(frame.data["output"])
+```
+
+## Stop, regenerate, edit and switch answers
+
+The chat controls a user expects from a chat window. None of them is a new way to run
+the agent: a regenerate or an edit moves the conversation onto a new branch and then
+runs the ordinary `run()` or `stream()` on it, so every run option keeps its meaning.
+Pass the same `user=` you run with; a browser or public key must always name the end
+user.
+
+```python
+from hiro_ai import Client
+
+client = Client()
+agent = client.agent("3f1a6c22-0f4e-4b5a-9c3d-2e6f8a1b4c5d")
+user = "u_123"
+
+# 1. Stop a stream part way. The status frame carries the run id; stop() asks the
+#    server to end the run, and the stream still finishes with a "result" frame whose
+#    status is "stopped" and whose message is the partial answer, then "done".
+stream = agent.stream("Write a long summary of our refund policy.", user=user)
+received, stopped = "", False
+for frame in stream:
+    if frame.event == "token":
+        received += frame.data["text"]
+        print(frame.data["text"], end="", flush=True)
+        if len(received) > 200 and not stopped:
+            stream.stop()
+            stopped = True
+    elif frame.event == "result":
+        print("\nstatus:", frame.data["status"])        # "stopped"
+print("run:", stream.run_id, "kept:", stream.result["message"] if stream.result else "")
+# Elsewhere, holding only the run id: agent.stop_stream(run_id)
+
+# 2. Ask something, then read the conversation back. Only the active branch comes
+#    back, and each turn lists its alternatives in sibling_ids.
+first = agent.run("Where is order #4471?", user=user)
+conversation = first["conversation_id"]
+messages = agent.conversations.messages(conversation)
+reply = messages[-1]
+question = messages[-2]
+
+# 3. Regenerate: a new answer to the same question, kept as a sibling of the old one.
+again = agent.regenerate(conversation, reply["id"], user=user)
+print(again["message"])
+
+# 4. Edit: replace the question and answer the new wording.
+edited = agent.edit(conversation, question["id"], "Where is order #4472?", user=user)
+print(edited["message"])
+
+# 5. Switch: show an earlier alternative. The first question now has two siblings.
+turn = agent.conversations.messages(conversation)[-2]
+print(turn["sibling_index"] + 1, "of", turn["sibling_count"])
+branch = agent.conversations.switch(conversation, turn["sibling_ids"][0], user=user)
+for message in branch["messages"]:
+    print(message["role"], message["status"], message["content"][:60])
+```
+
+`regenerate_stream()` and `edit_stream()` do the same with a stream instead of a run.
+`agent.conversations.regenerate()` and `.edit()` perform only the fork and return the
+question to run (`message`, `conversation_id`), for a caller that runs it itself; the
+same four calls are on `client.conversations`. A streamed answer's `result` frame may
+carry `citation_check`, and its `message` and `citations` are then the corrected ones.
+On `AsyncClient` everything is awaitable, and the streaming variants are awaited
+before iterating: `async for frame in await agent.regenerate_stream(...)`.
+
+## Webhooks
+
+`construct_event` checks the signature in constant time *and* rejects a delivery older
+than the tolerance — replay protection is not optional, so it is not a separate call.
+
+```python
+from hiro_ai import SignatureVerificationError, construct_event
+
+def handle(request):
+    try:
+        event = construct_event(
+            request.body.decode(),
+            request.headers["x-hiro-signature"],
+            request.headers["x-hiro-timestamp"],
+            os.environ["HIRO_WEBHOOK_SECRET"],
+        )
+    except SignatureVerificationError:
+        return Response(status=400)
+    return Response(status=200)
+```
+
+Verify against the **raw** body. Parsing and re-serialising the JSON first changes the
+bytes that were signed, and every delivery then fails.
+
+## Trace an agent you built elsewhere
+
+`hiro_ai.observe` sends the model calls of an agent that runs outside Hiro to a connected
+agent in your workspace, so its traces, sessions, users and cost show up in the console. For
+automatic setup, run `uvx hiro-wizard` in the project instead: it creates the connected agent,
+writes the key, adds the lines below and turns on checks. Today it traces the OpenAI SDK
+(`openai` 2.8 or newer).
+
+```bash
+pip install "hiro-ai[observe]"
+```
+
+```python
+from hiro_ai import observe
+
+observe.init()
+
+with observe.trace(session_id="c_81", user_id="u_42"):
+    client.chat.completions.create(model="gpt-4o-mini", messages=messages)
+```
+
+- `observe.init()` starts tracing and returns `True`, or logs one warning and returns `False`.
+  It never raises into your app. Without the `observe` extra, it warns and returns `False`.
+- `observe.trace(session_id=..., user_id=...)` marks one conversation turn. Every model call
+  inside it is grouped into that session and end user. It also works as a decorator.
+- If the app already has an OpenTelemetry `TracerProvider`, observe joins it and does not
+  replace it. Only model call spans and the turn spans `trace()` opens are sent to Hiro.
+
+**The key.** `init()` uses the connected agent's runtime key, `HIRO_OBSERVE_KEY`, not your
+workspace `HIRO_API_KEY`. It looks in three places, in this order: the `api_key` argument, the
+environment, then a `.env` file in the working directory of the process. The same order
+applies to the API base (`base_url`, then `HIRO_API_BASE`). From `.env` it reads only
+`HIRO_OBSERVE_KEY` and `HIRO_API_BASE`, and it never copies them, or anything else, into
+`os.environ`. The working directory is where the process starts, not where your code lives. If
+no key is found, the warning names the folder it looked in. The key is sent only in the
+`Authorization` header and is never logged.
+
+**Prompts and replies.** By default the text of prompts and replies is sent, because checks and
+the conversation views need it. To keep it in your process:
+
+```python
+observe.init(capture_content=False)
+```
+
+Model name, token counts, session and user are still sent. Messages, replies and tool call
+arguments and results are not.
+
+**Plain http.** An `http://` API base on a host other than `localhost`, `127.0.0.1` or `::1`
+logs a warning, because the key would travel unencrypted. Tracing still starts. Any scheme
+other than `http` or `https` turns tracing off with a warning.
+
+**Exit.** Spans are sent in batches. observe flushes them when the process exits, so a script
+that ends normally loses nothing. Call `observe.flush()` yourself before a hard exit, or when
+you want the spans sent right away.
+
+**Already using LangSmith?** An app that uses the LangSmith SDK in its OpenTelemetry mode can
+send to Hiro without code changes. Point it at Hiro and give it the runtime key:
+
+```bash
+export LANGSMITH_ENDPOINT=https://api.hiro.ai/v1
+export LANGSMITH_API_KEY=<runtime key>
+```
+
+The LangSmith SDK builds one of two URLs from `LANGSMITH_ENDPOINT`, and Hiro accepts both.
+The environment-variable setup (`LANGSMITH_OTEL_ENABLED` or `LANGSMITH_OTEL_ONLY`) posts to
+`<endpoint>/otel`. `configure()` and `OtelSpanProcessor` post to `<endpoint>/otel/v1/traces`.
+
+The LangSmith SDK sends its key as an `x-api-key` header, which Hiro accepts on its trace
+routes. The `Langsmith-Project` header is ignored, because the key already names the agent.
+
+If your app already has its own OpenTelemetry `TracerProvider`, LangSmith adds its spans to
+that provider instead, so they do not reach Hiro through these variables. Add Hiro's OTLP
+exporter to that provider, or use `observe`.
+
+## Errors
+
+Every non-2xx response raises a subclass of `HiroError` carrying the API's own `status`,
+`code` and `message` — the message is written to say what to do next, so it is preserved
+verbatim rather than replaced with a generic status text. `details` carries the envelope's
+own payload (the 422 issue list, `retry_after_seconds`), `retry_after` the wait the server
+asked for, and `request_id` the response's `x-request-id` — `None` from an API that sends
+none. Printing the error gives you all of it, which is what a support ticket needs.
+
+```python
+from hiro_ai import HiroError, RateLimitError, ValidationError
+
+try:
+    agent.ask("hi")
+except RateLimitError as error:
+    retry_after(error.retry_after)
+except ValidationError as error:
+    print(error.details)                # which field, and why
+except HiroError as error:
+    print(error)                        # message (status=… code=… request_id=…)
+```
+
+| Class | Status |
+| --- | --- |
+| `AuthError` | 401, 403 |
+| `PaymentRequiredError` | 402 |
+| `NotFoundError` | 404 |
+| `ValidationError` | 422 |
+| `IsolationError` | 422, raised locally when an isolated agent is run with no end user |
+| `RateLimitError` | 429 |
+| `HiroError` | anything else |
+
+## Environment
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `HIRO_API_KEY` | — | required |
+| `HIRO_API_BASE` | `https://api.hiro.ai` | API root |
+| `HIRO_PRODUCT` | `hiro-console` | product slug the key is issued for |
+| `HIRO_CONSOLE_URL` | `console.` + the API domain | console link `hiro tools` prints |
+| `HIRO_TOOL_SECRET_<NAME>` | — | a secret for `hiro tools run`; wins over `.env` |
+
+## Coverage
+
+Which API operations this SDK reaches, and which are deliberately raw-only:
+[`docs/sdk-preview/COVERAGE.md`](https://github.com/hiro-ai/hiro-ai/blob/main/docs/sdk-preview/COVERAGE.md). It is generated
+from a recording transport driven by the real client, so an operation counts as covered
+only if code actually reached it.
+
+## Requirements
+
+Python 3.12+. The package ships a PEP 561 `py.typed` marker, so mypy and pyright read
+its annotations from the installed wheel rather than inferring `Any`.
+
+## License
+
+Apache-2.0 — see the `LICENSE` file in this package.
