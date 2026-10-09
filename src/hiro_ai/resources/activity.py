@@ -49,6 +49,10 @@ class Runs[R](Namespace[R]):
         """The runs of other agents this run asked through ``ask_agent``."""
         return self._get(f"/runs/{segment(run_id)}/handoffs")
 
+    def receipts(self, run_id: str) -> R:
+        """The action receipts this one run produced."""
+        return self._get(f"/runs/{segment(run_id)}/receipts")
+
 
 class Feedback[R](Namespace[R]):
     """Scores on this agent's real answers."""

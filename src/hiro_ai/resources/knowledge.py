@@ -29,6 +29,10 @@ class Knowledge[R](Namespace[R]):
     def get(self, document_id: str) -> R:
         return self._get(f"/{segment(document_id)}")
 
+    def refresh(self, document_id: str) -> R:
+        """Re-fetch a URL-sourced document and re-index it."""
+        return self._post(f"/{segment(document_id)}/refresh")
+
     def add(
         self,
         *,

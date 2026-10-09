@@ -6,17 +6,23 @@ from typing import NamedTuple
 
 AGENTS = "agents"
 EXPORT, IMPORT, VALIDATE = "export", "import", "validate"
+PUBLISH, DEPLOY = "publish", "deploy"
 USAGE = (
     "usage: hiro agents export <agent-id> [--format yaml|json] [--source draft|live] "
     "[--out PATH]\n"
     "       hiro agents import <file> [--no-sample-documents]\n"
-    "       hiro agents validate <file>"
+    "       hiro agents validate <file>\n"
+    "       hiro agents publish <agent-id> [--override-reason TEXT]\n"
+    "       hiro agents deploy <file> [--agent ID] [--publish] [--override-reason TEXT] "
+    "[--no-sample-documents]"
 )
-VALUE_FLAGS = {"--format", "--source", "--out"}
+VALUE_FLAGS = {"--format", "--source", "--out", "--override-reason", "--agent"}
 FLAGS_BY_COMMAND = {
     EXPORT: {"--format", "--source", "--out"},
     IMPORT: {"--no-sample-documents"},
     VALIDATE: set(),
+    PUBLISH: {"--override-reason"},
+    DEPLOY: {"--agent", "--publish", "--override-reason", "--no-sample-documents"},
 }
 FORMATS = {"yaml", "json"}
 SOURCES = {"draft", "live"}
@@ -29,6 +35,7 @@ class AgentsArgs(NamedTuple):
     target: str
     options: dict[str, str]
     no_sample_documents: bool
+    publish: bool = False
 
 
 def parse_args(argv: list[str]) -> AgentsArgs:
@@ -61,4 +68,12 @@ def parse_args(argv: list[str]) -> AgentsArgs:
         raise ValueError(f"--format must be yaml or json.\n{USAGE}")
     if options.get("--source", "draft") not in SOURCES:
         raise ValueError(f"--source must be draft or live.\n{USAGE}")
-    return AgentsArgs(command, targets[0], options, "--no-sample-documents" in switches)
+    if "--override-reason" in options and not options["--override-reason"].strip():
+        raise ValueError(f"--override-reason needs a reason.\n{USAGE}")
+    return AgentsArgs(
+        command,
+        targets[0],
+        options,
+        "--no-sample-documents" in switches,
+        "--publish" in switches,
+    )

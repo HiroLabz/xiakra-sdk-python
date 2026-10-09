@@ -5,8 +5,8 @@ the committed client differs from what the workspace would produce now, so CI ca
 stale client before runtime does. ``mcp configure`` registers this workspace's MCP server
 with whichever coding agents are installed, so Claude Code, Cursor, Codex, VS Code,
 opencode or Windsurf can build Hiro agents directly. ``tools`` builds a custom Python tool
-locally and syncs it with Dev space. ``agents`` exports, imports and validates agent spec
-documents.
+locally and syncs it with Dev space. ``agents`` exports, imports, validates, publishes and
+deploys agent spec documents.
 
 Every command keeps their logic in ``<command>/run.py`` behind an injected IO protocol;
 this module is only the wiring, and :class:`ProcessIo` is the one place the real

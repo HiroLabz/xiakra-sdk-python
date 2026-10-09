@@ -41,12 +41,14 @@ from hiro_ai.raw import Raw
 from hiro_ai.resources.agent_spec import AGENT_SPECS_PATH, AgentSpecs
 from hiro_ai.resources.base import Awaitable, Call
 from hiro_ai.resources.dev_space import DEV_SPACE_PATH, DevSpace
+from hiro_ai.resources.governance import Incidents, Policy, Receipts
 from hiro_ai.resources.shared_context import SharedWorkspace
 from hiro_ai.resources.workspace import (
     Agents,
     Alerts,
     Approvals,
     Catalog,
+    CodeExec,
     Documents,
     Instances,
     Skills,
@@ -164,8 +166,18 @@ class _Workspace[R]:
         self.catalog: Catalog[R] = Catalog(TENANT_PATH, call)
         """The MODULE and TOOL vocabularies an agent's capability fields are drawn from."""
 
+        self.code_exec: CodeExec[R] = CodeExec("/v1/code-exec", call)
         self.alerts: Alerts[R] = Alerts(ALERTS_PATH, call)
         self.approvals: Approvals[R] = Approvals(APPROVALS_PATH, call)
+        self.receipts: Receipts[R] = Receipts("/v1/receipts", call)
+        """Action receipts: what agents did, across the workspace."""
+
+        self.incidents: Incidents[R] = Incidents("/v1/incidents", call)
+        """Incident records, notes, and the workspace pause and spend freeze."""
+
+        self.policy: Policy[R] = Policy("/v1/policy", call)
+        """Policy rules that allow, hold or deny tool calls."""
+
         self.instances: Instances[R] = Instances(INSTANCES_PATH, call)
         self.documents: Documents[R] = Documents(DOCUMENTS_PATH, call)
         self.conversations: WorkspaceConversations[R] = WorkspaceConversations(

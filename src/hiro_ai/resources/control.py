@@ -171,8 +171,45 @@ class Publish[R](Namespace[R]):
     def __init__(self, base: str, call: Call[R]) -> None:
         super().__init__(f"{base}/publish", call)
 
-    def __call__(self, note: str | None = None) -> R:
-        return self._post(body={} if note is None else {"note": note})
+    def __call__(self, note: str | None = None, *, override_reason: str | None = None) -> R:
+        """Publish; ``override_reason`` publishes although a release rule did not pass."""
+        body: JsonObject = {}
+        if note is not None:
+            body["note"] = note
+        if override_reason is not None:
+            body["override_reason"] = override_reason
+        return self._post(body=body)
+
+
+class ReleaseChecks[R](Namespace[R]):
+    """The release check of the draft under the agent's release rules.
+
+    ``latest`` says how many rules are active and returns the newest check; ``start``
+    queues a check (a finished one is reused unless ``rerun``); ``get`` reads its progress
+    and per-rule results.
+    """
+
+    def __init__(self, base: str, call: Call[R]) -> None:
+        super().__init__(f"{base}/release-checks", call)
+
+    def latest(self) -> R:
+        return self._get("/latest")
+
+    def start(self, *, rerun: bool = False) -> R:
+        return self._post(body={"rerun": rerun})
+
+    def get(self, check_id: str) -> R:
+        return self._get(f"/{segment(check_id)}")
+
+
+class Risk[R](Namespace[R]):
+    """How exposed this agent is, summarised from its tools, data and approvals."""
+
+    def __init__(self, base: str, call: Call[R]) -> None:
+        super().__init__(f"{base}/risk-summary", call)
+
+    def summary(self) -> R:
+        return self._get()
 
 
 class Subagents[R](Namespace[R]):

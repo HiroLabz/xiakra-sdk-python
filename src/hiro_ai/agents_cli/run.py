@@ -9,36 +9,31 @@ transport. The key in ``HIRO_API_KEY`` must be allowed to manage agents for ``im
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, Protocol
+from typing import Any
 
 from hiro_ai.agents_cli.args import AGENTS, EXPORT, IMPORT, USAGE, AgentsArgs, parse_args
+from hiro_ai.agents_cli.codes import EXIT_FAILED, EXIT_OK, EXIT_USAGE
+from hiro_ai.agents_cli.protocol import AgentsIo
+from hiro_ai.agents_cli.publish import HANDLERS as PUBLISH_HANDLERS
 from hiro_ai.client import Client
-from hiro_ai.constants import API_BASE_ENV, API_BASE_URL, API_KEY_ENV, DEFAULT_PRODUCT, PRODUCT_ENV
+from hiro_ai.constants import (
+    API_BASE_ENV,
+    API_BASE_URL,
+    API_KEY_ENV,
+    DEFAULT_PRODUCT,
+    PRODUCT_ENV,
+    TRANSPORT_ERROR_CODE,
+)
 from hiro_ai.errors import HiroError
 from hiro_ai.tools_cli.output import console_url, error_lines
 
-EXIT_OK = 0
-EXIT_FAILED = 1
-EXIT_USAGE = 2
 MISSING_KEY = (
     f"Set {API_KEY_ENV} to an API key that may manage agents "
     "(create one under Settings > API keys in the console)."
 )
 AGENTS_CONSOLE_PATH = "/agents"
 
-__all__ = ["AGENTS", "USAGE", "AgentsIo", "run_agents"]
-
-
-class AgentsIo(Protocol):
-    """Everything the commands touch outside themselves, besides the API."""
-
-    def environ(self) -> dict[str, str]: ...
-
-    def log(self, message: str) -> None: ...
-
-    def read(self, path: str) -> str: ...
-
-    def write(self, path: str, source: str) -> None: ...
+__all__ = ["AGENTS", "EXIT_FAILED", "EXIT_OK", "EXIT_USAGE", "USAGE", "AgentsIo", "run_agents"]
 
 
 def _connect(io: AgentsIo) -> Client | None:
@@ -114,11 +109,14 @@ def run_agents(argv: list[str], io: AgentsIo) -> int:
     client = _connect(io)
     if client is None:
         return EXIT_FAILED
-    handlers = {EXPORT: _export, IMPORT: _import}
+    handlers = {EXPORT: _export, IMPORT: _import, **PUBLISH_HANDLERS}
     try:
         with client:
             return handlers.get(args.command, _validate)(args, io, client)
     except HiroError as error:
+        if error.code == TRANSPORT_ERROR_CODE and args.command in PUBLISH_HANDLERS:
+            io.log(error.message)
+            return EXIT_USAGE
         for line in error_lines(error):
             io.log(line)
         return EXIT_FAILED

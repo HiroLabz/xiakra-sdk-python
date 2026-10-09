@@ -260,6 +260,13 @@ hiro agents validate support.agent.yaml
 hiro agents import support.agent.yaml --no-sample-documents
 ```
 
+`hiro agents publish <agent-id>` publishes the agent's draft. When the agent has release
+rules it starts a release check, waits for it, then publishes; `--override-reason "..."`
+publishes even if a blocking rule failed, and the reason is saved on the version.
+`hiro agents deploy support.agent.yaml [--agent <id>] [--publish]` imports the spec as a new
+draft agent, or saves it as the draft of `--agent`, and publishes it with `--publish`.
+Exit codes: 0 published, 1 refused by the release rules or readiness, 2 usage or network error.
+
 ## Generating
 
 `hiro generate` reads your workspace manifest and emits one module: a `TypedDict` per
@@ -559,6 +566,27 @@ except HiroError as error:
 | `HIRO_PRODUCT` | `hiro-console` | product slug the key is issued for |
 | `HIRO_CONSOLE_URL` | `console.` + the API domain | console link `hiro tools` prints |
 | `HIRO_TOOL_SECRET_<NAME>` | — | a secret for `hiro tools run`; wins over `.env` |
+
+## Governance
+
+Workspace-wide groups for oversight. They need an API key with the matching permissions.
+
+```python
+client.receipts.list(agent_id=agent_id, outcome="denied")   # what agents did
+client.agent(agent_id).runs.receipts(run_id)                # receipts for one run
+csv_text = client.receipts.export(since="2026-01-01")       # CSV text, not parsed JSON
+
+client.approvals.list(status="pending")                     # the approval inbox
+client.approvals.decide(approval_id, "edit", edited_action={"name": "send", "args": {}})
+
+client.policy.create({"name": "Hold refunds", "scope": "workspace",
+                      "tool_pattern": "refund*", "outcome": "require_approval"})
+client.policy.dry_run({"against_no_rules": True, "limit": 50})
+
+client.incidents.create("Bad refunds", "high")
+client.incidents.set_controls({"agents_paused": True, "agents_paused_reason": "review"})
+client.agents.bulk("pause", team_id=team_id)                # or agent_ids=[...]
+```
 
 ## Coverage
 

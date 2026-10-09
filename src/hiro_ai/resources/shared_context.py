@@ -50,6 +50,10 @@ class WorkspaceKnowledge[R](Namespace[R]):
     def delete(self, document_id: str) -> R:
         return self._delete(f"/documents/{segment(document_id)}")
 
+    def refresh(self, document_id: str) -> R:
+        """Re-fetch a URL-sourced shared document and re-index it."""
+        return self._post(f"/documents/{segment(document_id)}/refresh")
+
     def chunks(self, document_id: str) -> R:
         return self._get(f"/documents/{segment(document_id)}/chunks")
 

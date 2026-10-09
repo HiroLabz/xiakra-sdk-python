@@ -38,6 +38,8 @@ from hiro_ai.resources.control import (
     Model,
     Prompts,
     Publish,
+    ReleaseChecks,
+    Risk,
     Spec,
     Subagents,
     Variables,
@@ -88,8 +90,10 @@ __all__ = [
     "Prompts",
     "ProviderConfig",
     "Publish",
+    "ReleaseChecks",
     "QueryValue",
     "Rows",
+    "Risk",
     "Runs",
     "Scenarios",
     "Skills",
@@ -131,6 +135,8 @@ class AgentResources[R]:
         self.draft: Draft[R] = Draft(base, call)
         self.spec: Spec[R] = Spec(base, call)
         self.publish: Publish[R] = Publish(base, call)
+        self.release_checks: ReleaseChecks[R] = ReleaseChecks(base, call)
+        self.risk: Risk[R] = Risk(base, call)
         self.subagents: Subagents[R] = Subagents(base, call)
         self.prompts: Prompts[R] = Prompts(base, call)
         self.mcp: Mcp[R] = Mcp(base, call)

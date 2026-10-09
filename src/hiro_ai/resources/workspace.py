@@ -6,6 +6,8 @@ agent id — a skill or an HTTP tool is defined once and referenced by many agen
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from hiro_ai.constants import (
     APPROVE_DECISION,
     DEFAULT_SEARCH_LIMIT,
@@ -27,6 +29,7 @@ SUMMARY_PATH = "/summary"
 SEARCH_PATH = "/search"
 MODULE_CATALOG_PATH = "/modules"
 TOOL_CATALOG_PATH = "/tools"
+PROVIDERS_STATUS_PATH = "/providers/status"
 """The two capability catalogs, as suffixes under ``/v1/tenant``.
 
 Local rather than in :mod:`hiro_ai.constants` because they are sub-paths, not roots —
@@ -123,6 +126,20 @@ class Catalog[R](Namespace[R]):
         """
         return self._get(TOOL_CATALOG_PATH)
 
+    def providers_status(self) -> R:
+        """Which model and search providers this workspace has configured and ready."""
+        return self._get(PROVIDERS_STATUS_PATH)
+
+
+class CodeExec[R](Namespace[R]):
+    """The workspace's Python requirements for the code runner."""
+
+    def requirements(self) -> R:
+        return self._get("/requirements")
+
+    def set_requirements(self, spec: JsonObject) -> R:
+        return self._put("/requirements", spec)
+
 
 class Alerts[R](Collection[R]):
     """Rules that notify a webhook or an address when the fleet misbehaves."""
@@ -143,6 +160,39 @@ class Approvals[R](Namespace[R]):
     def get(self, token: str) -> R:
         """What is being asked, the form to fill in, and when the token expires."""
         return self._get(f"/{segment(token)}")
+
+    def list(
+        self,
+        *,
+        status: str | None = None,
+        agent_id: str | None = None,
+        tool: str | None = None,
+        older_than_minutes: int | None = None,
+    ) -> R:
+        """The workspace approval inbox, for a signed-in reviewer's API key (not a token)."""
+        filters: dict[str, QueryValue] = {
+            "status": status,
+            "agent_id": agent_id,
+            "tool": tool,
+            "older_than_minutes": older_than_minutes,
+        }
+        return self._get(query(filters))
+
+    def decide(
+        self,
+        approval_id: str,
+        decision: str,
+        *,
+        edited_action: JsonObject | None = None,
+        note: str | None = None,
+    ) -> R:
+        """Decide an inbox item by id: ``approve``, ``deny`` or ``edit`` with ``edited_action``."""
+        body: JsonObject = {"decision": decision}
+        if edited_action is not None:
+            body["edited_action"] = edited_action
+        if note is not None:
+            body["note"] = note
+        return self._post(f"/{segment(approval_id)}/decide", body)
 
     def approve(self, token: str, values: JsonObject | None = None, note: str | None = None) -> R:
         return self._decide(token, APPROVE_DECISION, values, note)
@@ -204,6 +254,21 @@ class Agents[R](Namespace[R]):
     def create(self, spec: JsonObject) -> R:
         return self._post(body=spec)
 
+    def bulk(
+        self,
+        action: str,
+        *,
+        agent_ids: Sequence[str] | None = None,
+        team_id: str | None = None,
+    ) -> R:
+        """``pause``, ``resume`` or ``archive`` many agents, by ``agent_ids`` or a whole team."""
+        body: JsonObject = {"action": action}
+        if agent_ids is not None:
+            body["agent_ids"] = [*agent_ids]
+        if team_id is not None:
+            body["team_id"] = team_id
+        return self._post("/bulk", body)
+
 
 class Documents[R](Namespace[R]):
     """Every document in the workspace, across agents."""
@@ -255,6 +320,10 @@ class Documents[R](Namespace[R]):
 
     def delete(self, document_id: str) -> R:
         return self._delete(f"/{segment(document_id)}")
+
+    def refresh(self, document_id: str) -> R:
+        """Re-fetch a URL-sourced document and re-index it."""
+        return self._post(f"/{segment(document_id)}/refresh")
 
 
 class WorkspaceConversations[R](ConversationBranches[R]):
