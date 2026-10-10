@@ -115,6 +115,41 @@ def test_incidents_crud_notes_and_controls() -> None:
 
 
 @respx.mock
+def test_operations_stop_jobs_and_tool_switches() -> None:
+    respx.route().mock(return_value=httpx.Response(200, json={}))
+    client = _client()
+    client.operations.overview()
+    client.operations.stop_jobs()
+    client.operations.tool_switches.list()
+    client.operations.tool_switches.turn_off("slack_*", reason="drill")
+    client.operations.tool_switches.turn_on("s1")
+
+    got = [(m, u.removeprefix(BASE_URL)) for m, u, _ in _calls()]
+    assert got == [
+        ("GET", "/v1/operations"),
+        ("POST", "/v1/operations/stop-jobs"),
+        ("GET", "/v1/operations/tool-switches"),
+        ("POST", "/v1/operations/tool-switches"),
+        ("DELETE", "/v1/operations/tool-switches/s1"),
+    ]
+    assert json.loads(_calls()[3][2]) == {"tool_pattern": "slack_*", "reason": "drill"}
+
+
+@respx.mock
+def test_plan_and_workflow_estimates() -> None:
+    respx.route().mock(return_value=httpx.Response(200, json={}))
+    agent = _client().agent(AGENT)
+    agent.plans.estimate("p1")
+    agent.workflow.estimate()
+
+    got = [(m, u.removeprefix(BASE_URL)) for m, u, _ in _calls()]
+    assert got == [
+        ("GET", f"/v1/agents/{AGENT}/plans/p1/estimate"),
+        ("GET", f"/v1/agents/{AGENT}/workflow/estimate"),
+    ]
+
+
+@respx.mock
 def test_policy_rules_agent_rules_and_dry_run() -> None:
     respx.route().mock(return_value=httpx.Response(200, json={}))
     client = _client()

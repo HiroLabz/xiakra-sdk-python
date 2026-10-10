@@ -585,6 +585,8 @@ client.policy.dry_run({"against_no_rules": True, "limit": 50})
 
 client.incidents.create("Bad refunds", "high")
 client.incidents.set_controls({"agents_paused": True, "agents_paused_reason": "review"})
+client.operations.tool_switches.turn_off("slack_*", reason="outage")
+client.operations.stop_jobs()
 client.agents.bulk("pause", team_id=team_id)                # or agent_ids=[...]
 ```
 

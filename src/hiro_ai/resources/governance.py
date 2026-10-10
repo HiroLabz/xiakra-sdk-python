@@ -8,7 +8,7 @@ person, or are refused.
 
 from __future__ import annotations
 
-from hiro_ai.resources.base import Namespace, QueryValue, query, segment
+from hiro_ai.resources.base import Call, Namespace, QueryValue, query, segment
 from hiro_ai.types import JsonObject
 
 
@@ -99,6 +99,45 @@ class Incidents[R](Namespace[R]):
     def set_controls(self, changes: JsonObject) -> R:
         """Flip ``agents_paused`` or ``spend_frozen``, each with an optional ``*_reason``."""
         return self._put("/controls", changes)
+
+
+class ToolSwitches[R](Namespace[R]):
+    """Tools and integrations turned off for the whole workspace."""
+
+    def list(self) -> R:
+        """The tools and integrations that are currently turned off."""
+        return self._get()
+
+    def turn_off(
+        self, tool_pattern: str, *, label: str | None = None, reason: str | None = None
+    ) -> R:
+        """Turn a tool, or a pattern like ``slack_*``, off. Needs manage-workspace."""
+        body: JsonObject = {"tool_pattern": tool_pattern}
+        if label is not None:
+            body["label"] = label
+        if reason is not None:
+            body["reason"] = reason
+        return self._post(body=body)
+
+    def turn_on(self, rule_id: str) -> R:
+        """Turn a tool back on, by the ``rule_id`` of its switch."""
+        return self._delete(f"/{segment(rule_id)}")
+
+
+class Operations[R](Namespace[R]):
+    """The operations view, the stop-running-jobs control and workspace tool switches."""
+
+    def __init__(self, path: str, call: Call[R]) -> None:
+        super().__init__(path, call)
+        self.tool_switches: ToolSwitches[R] = ToolSwitches(f"{path}/tool-switches", call)
+
+    def overview(self) -> R:
+        """Queued, stuck and failed jobs and unhealthy dependencies, for the key's mode."""
+        return self._get()
+
+    def stop_jobs(self) -> R:
+        """Cancel every executing plan and every running or paused workflow run."""
+        return self._post("/stop-jobs")
 
 
 class Policy[R](Namespace[R]):

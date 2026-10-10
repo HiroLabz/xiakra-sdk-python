@@ -9,7 +9,8 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from hiro_ai.constants import LIMIT_PARAM
+from hiro_ai.constants import HTTP_POST, LIMIT_PARAM
+from hiro_ai.http import RequestSpec
 from hiro_ai.resources.base import Call, Namespace, page, query, segment
 from hiro_ai.types import JsonObject
 
@@ -169,12 +170,17 @@ class Plans[R](Namespace[R]):
     def delete(self, plan_id: str) -> R:
         return self._delete(f"/{segment(plan_id)}")
 
+    def estimate(self, plan_id: str) -> R:
+        """What running every step of the plan is expected to cost. An estimate, not a quote."""
+        return self._get(f"/{segment(plan_id)}/estimate")
+
 
 class Workflow[R](Namespace[R]):
     """The agent's visual graph, and the executions of it."""
 
     def __init__(self, base: str, call: Call[R]) -> None:
         super().__init__(f"{base}/workflow", call)
+        self._agent_base = base
 
     def graph(self) -> R:
         return self._get("/graph")
@@ -185,6 +191,19 @@ class Workflow[R](Namespace[R]):
 
     def validate(self) -> R:
         return self._post("/validate")
+
+    def from_template(self, template_id: str) -> R:
+        """Replace the draft canvas with a workflow template's. Needs ``manage_agents``."""
+        return self._call(
+            RequestSpec(
+                f"{self._agent_base}/workflow-from-template/{segment(template_id)}",
+                method=HTTP_POST,
+            )
+        )
+
+    def estimate(self) -> R:
+        """What one run of the canvas is expected to cost. An estimate, not a quote."""
+        return self._get("/estimate")
 
     def execute(self, request: JsonObject | None = None) -> R:
         return self._post("/execute", request or {})

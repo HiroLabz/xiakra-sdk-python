@@ -40,9 +40,11 @@ from hiro_ai.http import ClientConfig, RequestSpec, arequest, request
 from hiro_ai.raw import Raw
 from hiro_ai.resources.agent_spec import AGENT_SPECS_PATH, AgentSpecs
 from hiro_ai.resources.base import Awaitable, Call
+from hiro_ai.resources.connectors import CONNECTORS_PATH, Connectors
 from hiro_ai.resources.dev_space import DEV_SPACE_PATH, DevSpace
-from hiro_ai.resources.governance import Incidents, Policy, Receipts
+from hiro_ai.resources.governance import Incidents, Operations, Policy, Receipts
 from hiro_ai.resources.shared_context import SharedWorkspace
+from hiro_ai.resources.templates import TEMPLATES_PATH, Templates
 from hiro_ai.resources.workspace import (
     Agents,
     Alerts,
@@ -163,6 +165,12 @@ class _Workspace[R]:
         self.agent_specs: AgentSpecs[R] = AgentSpecs(AGENT_SPECS_PATH, call)
         """The agent spec format: validate, import as a new draft agent, JSON Schema."""
 
+        self.connectors: Connectors[R] = Connectors(CONNECTORS_PATH, call)
+        """Team and workspace credentials and connections, shared by many agents."""
+
+        self.templates: Templates[R] = Templates(TEMPLATES_PATH, call)
+        """Workspace templates: list, save, install, delete."""
+
         self.catalog: Catalog[R] = Catalog(TENANT_PATH, call)
         """The MODULE and TOOL vocabularies an agent's capability fields are drawn from."""
 
@@ -174,6 +182,9 @@ class _Workspace[R]:
 
         self.incidents: Incidents[R] = Incidents("/v1/incidents", call)
         """Incident records, notes, and the workspace pause and spend freeze."""
+
+        self.operations: Operations[R] = Operations("/v1/operations", call)
+        """Operations view, stop running jobs, and workspace tool switches."""
 
         self.policy: Policy[R] = Policy("/v1/policy", call)
         """Policy rules that allow, hold or deny tool calls."""

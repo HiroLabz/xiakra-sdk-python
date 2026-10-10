@@ -342,3 +342,24 @@ class Lessons[R](Namespace[R]):
 
     def retire(self, lesson_id: str) -> R:
         return self._post(f"/{segment(lesson_id)}/retire")
+
+
+class SkillPins[R](Namespace[R]):
+    """Which published version of each skill this agent is held to."""
+
+    def __init__(self, base: str, call: Call[R]) -> None:
+        super().__init__(f"{base}/skill-pins", call)
+
+    def list(self) -> R:
+        return self._get()
+
+    def pin(self, skill_id: str, version: int) -> R:
+        """Hold the agent to one published version. Needs ``manage_agents``.
+
+        Built-in skills have a single version and cannot be pinned.
+        """
+        return self._put(f"/{segment(skill_id)}", {"version": version})
+
+    def unpin(self, skill_id: str) -> R:
+        """Let the agent follow the skill's latest published version again."""
+        return self._delete(f"/{segment(skill_id)}")

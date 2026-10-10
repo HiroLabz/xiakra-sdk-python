@@ -41,6 +41,10 @@ root where the workspace's own HTTP tools live.
 class Skills[R](Collection[R]):
     """Reusable instruction packs an agent can be given."""
 
+    def versions(self, skill_id: str) -> R:
+        """Every saved version of one skill, newest first."""
+        return self._get(f"/{segment(skill_id)}/versions")
+
     def generate(self, messages: list[JsonObject], draft: JsonObject | None = None) -> R:
         """Turn a creator conversation into an editable skill draft."""
         body: JsonObject = {"messages": messages}

@@ -77,6 +77,18 @@ class Customers[R](Namespace[R]):
         return self._post(body=customer)
 
 
+def rotate_body(
+    api_key: str, api_secret: str | None = None, expires_at: str | None = None
+) -> JsonObject:
+    """The replacement secret for a stored credential; the API never echoes it back."""
+    body: JsonObject = {"api_key": api_key}
+    if api_secret is not None:
+        body["api_secret"] = api_secret
+    if expires_at is not None:
+        body["expires_at"] = expires_at
+    return body
+
+
 class IntegrationKeys[R](Namespace[R]):
     """Bring-your-own credentials for a connector, keyed by its slug."""
 
@@ -89,6 +101,24 @@ class IntegrationKeys[R](Namespace[R]):
     def rollback(self, slug: str, version: int) -> R:
         """Promote a prior encrypted generation as a new audited generation."""
         return self._post(f"/{segment(slug)}/rollback", {"version": version})
+
+    def rotate(
+        self,
+        slug: str,
+        api_key: str,
+        *,
+        api_secret: str | None = None,
+        expires_at: str | None = None,
+    ) -> R:
+        """Replace this agent's own credential secret; the credential keeps its id.
+
+        ``expires_at`` is an ISO 8601 timestamp. Needs the ``manage_agents`` permission.
+        """
+        return self._post(f"/{segment(slug)}/rotate", rotate_body(api_key, api_secret, expires_at))
+
+    def set_expiry(self, slug: str, expires_at: str | None) -> R:
+        """Set when this agent's own credential expires; ``None`` clears the date."""
+        return self._put(f"/{segment(slug)}/expiry", {"expires_at": expires_at})
 
     def delete(self, slug: str) -> R:
         return self._delete(f"/{segment(slug)}")

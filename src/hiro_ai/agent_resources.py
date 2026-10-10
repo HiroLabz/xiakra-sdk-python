@@ -8,6 +8,8 @@ from the wrong id cannot reach another agent's data.
 
 from __future__ import annotations
 
+from hiro_ai.constants import HTTP_POST
+from hiro_ai.http import RequestSpec
 from hiro_ai.resources.activity import (
     Connections,
     Conversations,
@@ -40,6 +42,7 @@ from hiro_ai.resources.control import (
     Publish,
     ReleaseChecks,
     Risk,
+    SkillPins,
     Spec,
     Subagents,
     Variables,
@@ -96,6 +99,7 @@ __all__ = [
     "Risk",
     "Runs",
     "Scenarios",
+    "SkillPins",
     "Skills",
     "Subagents",
     "Tables",
@@ -118,6 +122,8 @@ class AgentResources[R]:
 
     def __init__(self, agent_id: str, call: Call[R]) -> None:
         base = agent_base_path(agent_id)
+        self._resources_base = base
+        self._resources_call = call
         self.knowledge: Knowledge[R] = Knowledge(base, call)
         self.tables: Tables[R] = Tables(base, call)
         self.memory: Memory[R] = Memory(base, call)
@@ -138,6 +144,7 @@ class AgentResources[R]:
         self.release_checks: ReleaseChecks[R] = ReleaseChecks(base, call)
         self.risk: Risk[R] = Risk(base, call)
         self.subagents: Subagents[R] = Subagents(base, call)
+        self.skill_pins: SkillPins[R] = SkillPins(base, call)
         self.prompts: Prompts[R] = Prompts(base, call)
         self.mcp: Mcp[R] = Mcp(base, call)
         self.environment: Environment[R] = Environment(base, call)
@@ -150,3 +157,13 @@ class AgentResources[R]:
         self.scenarios: Scenarios[R] = Scenarios(base, call)
         self.plans: Plans[R] = Plans(base, call)
         self.workflow: Workflow[R] = Workflow(base, call)
+
+    def duplicate(self) -> R:
+        """Copy this agent's setup into a new draft named "<name> copy".
+
+        No credential, knowledge content or end-user data comes across. Returns the setup
+        checklist, like an import. Needs ``manage_agents``.
+        """
+        return self._resources_call(
+            RequestSpec(f"{self._resources_base}/duplicate", method=HTTP_POST)
+        )
