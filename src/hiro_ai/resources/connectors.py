@@ -1,6 +1,6 @@
 """``client.connectors``: team and workspace credentials, shared by many agents.
 
-An agent's own connections and keys live on the agent handle (``agent.connections``).
+An agent's own keys live on the agent handle (``agent.connections.keys``).
 Writes here need the ``manage_agents`` permission. Rotation keeps the credential's id,
 and no call ever returns a secret.
 """
@@ -8,40 +8,10 @@ and no call ever returns a secret.
 from __future__ import annotations
 
 from hiro_ai.resources.activity import rotate_body
-from hiro_ai.resources.base import Call, Namespace, query, segment
+from hiro_ai.resources.base import Call, Namespace, segment
 from hiro_ai.types import JsonObject
 
 CONNECTORS_PATH = "/v1/connectors"
-
-
-class SharedConnections[R](Namespace[R]):
-    """Connections shared with a team or the whole workspace."""
-
-    def create(self, spec: JsonObject) -> R:
-        """Connect an app for a team or the workspace with a supplied token."""
-        return self._post("", spec)
-
-    def update(self, connection_id: str, changes: JsonObject) -> R:
-        """Rename, re-key or set the expiry of a shared connection."""
-        return self._patch(f"/{segment(connection_id)}", changes)
-
-    def authorize(
-        self,
-        provider: str,
-        scope: str,
-        *,
-        team_id: str | None = None,
-        connection_id: str | None = None,
-    ) -> R:
-        """Start the OAuth handshake for a shared connection, or reconnect one.
-
-        ``scope`` is ``"team"`` or ``"workspace"``; a team scope also needs ``team_id``.
-        """
-        params = query({"scope": scope, "team_id": team_id, "connection_id": connection_id})
-        return self._post(f"/{segment(provider)}/authorize{params}")
-
-    def delete(self, connection_id: str) -> R:
-        return self._delete(f"/{segment(connection_id)}")
 
 
 class TeamKeys[R](Namespace[R]):
@@ -122,9 +92,8 @@ class WorkspaceKeys[R](Namespace[R]):
 
 
 class Connectors[R](Namespace[R]):
-    """Shared connections and keys, above any single agent."""
+    """Shared keys, above any single agent."""
 
     def __init__(self, base: str, call: Call[R]) -> None:
         super().__init__(base, call)
-        self.shared: SharedConnections[R] = SharedConnections(f"{base}/shared", call)
         self.keys: WorkspaceKeys[R] = WorkspaceKeys(base, call)

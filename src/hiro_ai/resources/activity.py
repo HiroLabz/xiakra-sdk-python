@@ -125,32 +125,11 @@ class IntegrationKeys[R](Namespace[R]):
 
 
 class Connections[R](Namespace[R]):
-    """Third-party accounts this agent can act through."""
+    """Credentials this agent holds for the tools it calls."""
 
     def __init__(self, base: str, call: Call[R]) -> None:
         super().__init__(base, call)
         self.keys: IntegrationKeys[R] = IntegrationKeys(f"{base}/integration-keys", call)
-
-    def list(self) -> R:
-        return self._get("/connections")
-
-    def create(self, spec: JsonObject) -> R:
-        return self._post("/connections", spec)
-
-    def update(self, connection_id: str, changes: JsonObject) -> R:
-        return self._patch(f"/connections/{segment(connection_id)}", changes)
-
-    def authorize(self, provider: str) -> R:
-        return self._post(f"/connections/{segment(provider)}/authorize")
-
-    def delete(self, connection_id: str) -> R:
-        return self._delete(f"/connections/{segment(connection_id)}")
-
-    def catalog(self) -> R:
-        return self._get("/connectors")
-
-    def integrations(self) -> R:
-        return self._get("/integrations")
 
 
 class Triggers[R](Namespace[R]):
@@ -167,9 +146,6 @@ class Triggers[R](Namespace[R]):
 
     def update(self, trigger_id: str, changes: JsonObject) -> R:
         return self._patch(f"/{segment(trigger_id)}", changes)
-
-    def subscribe(self, trigger_id: str, subscription: JsonObject) -> R:
-        return self._post(f"/{segment(trigger_id)}/subscribe", subscription)
 
     def test(self, trigger_id: str, payload: JsonObject | None = None) -> R:
         return self._post(f"/{segment(trigger_id)}/test", {"payload": payload or {}})

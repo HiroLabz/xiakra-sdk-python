@@ -69,26 +69,6 @@ def test_workspace_team_and_agent_credential_routes() -> None:
 
 
 @respx.mock
-def test_shared_connection_routes() -> None:
-    respx.route().mock(return_value=httpx.Response(200, json={}))
-    shared = _client().connectors.shared
-    shared.create({"provider": "slack", "scope": "workspace", "access_token": "t"})
-    shared.authorize("slack", "team", team_id=TEAM)
-    shared.update("c1", {"name": "Support"})
-    shared.delete("c1")
-    assert _sent() == [
-        (
-            "POST",
-            "/v1/connectors/shared",
-            {"provider": "slack", "scope": "workspace", "access_token": "t"},
-        ),
-        ("POST", f"/v1/connectors/shared/slack/authorize?scope=team&team_id={TEAM}", None),
-        ("PATCH", "/v1/connectors/shared/c1", {"name": "Support"}),
-        ("DELETE", "/v1/connectors/shared/c1", None),
-    ]
-
-
-@respx.mock
 def test_skill_versions_pins_duplicate_and_workflow_template() -> None:
     respx.route().mock(return_value=httpx.Response(200, json={}))
     client = _client()
