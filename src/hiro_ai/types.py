@@ -192,6 +192,28 @@ class StopResult(TypedDict):
     stopping: bool
 
 
+class NiruSyncRefusal(TypedDict):
+    """One skill Niru refused in ``skills.niru_sync``, with Niru's own reason."""
+
+    id: str
+    name: str
+    reason: str
+
+
+class NiruSyncResult(TypedDict):
+    """``POST /v1/skills/niru-sync`` — what one sync with Niru did.
+
+    ``synced`` counts published skills now in line with Niru, ``removed`` the Niru copies
+    deleted in this run, ``pending`` the changes not made because Niru was unreachable.
+    A skill response carries ``niru: {state, reason, name}`` with its own sync state.
+    """
+
+    synced: int
+    removed: int
+    refused: list[NiruSyncRefusal]
+    pending: int
+
+
 class ModuleInfo(TypedDict, total=False):
     """``schemas/module.ModuleOut`` — one entry of the MODULE catalog.
 

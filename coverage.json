@@ -208,6 +208,7 @@
     "/v1/skills/*/test",
     "/v1/skills/*/versions",
     "/v1/skills/creator/generate",
+    "/v1/skills/niru-sync",
     "/v1/tenant/modules",
     "/v1/tenant/providers/status",
     "/v1/tenant/tools",

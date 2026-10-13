@@ -291,6 +291,39 @@ def test_skill_lifecycle_sends_creator_test_and_publish_contracts() -> None:
     assert json.loads(published.calls[0].request.content) == {"test_attestation": "proof-1"}
 
 
+NIRU_SYNC = {
+    "synced": 3,
+    "removed": 1,
+    "refused": [{"id": "s1", "name": "bad", "reason": "Fails the scan."}],
+    "pending": 0,
+}
+
+
+@respx.mock
+def test_niru_sync_posts_without_a_body_and_returns_the_result() -> None:
+    route = respx.post("https://api.test/v1/skills/niru-sync").mock(
+        return_value=httpx.Response(200, json=NIRU_SYNC)
+    )
+    result = Client(api_key="k", base_url="https://api.test").skills.niru_sync()
+
+    assert result == NIRU_SYNC
+    assert route.calls[0].request.method == "POST"
+    assert route.calls[0].request.content == b""
+
+
+@respx.mock
+async def test_async_niru_sync_posts_without_a_body() -> None:
+    route = respx.post("https://api.test/v1/skills/niru-sync").mock(
+        return_value=httpx.Response(200, json=NIRU_SYNC)
+    )
+    client = AsyncClient(api_key="k", base_url="https://api.test")
+    result = await client.skills.niru_sync()
+    await client.aclose()
+
+    assert result == NIRU_SYNC
+    assert route.calls[0].request.content == b""
+
+
 @respx.mock
 def test_skill_test_sends_context_only_when_it_is_given() -> None:
     """A skill whose task needs facts the one-line input cannot carry must still be

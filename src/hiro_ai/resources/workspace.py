@@ -82,6 +82,15 @@ class Skills[R](Collection[R]):
             {"test_attestation": test_attestation},
         )
 
+    def niru_sync(self) -> R:
+        """Bring the published skills in line with Niru, the personal assistant.
+
+        Sends the ones Niru lacks and removes the ones it should no longer have. A workspace
+        admin maintenance action; it takes no body. Answers ``{synced, removed, refused:
+        [{id, name, reason}], pending}``.
+        """
+        return self._post("/niru-sync")
+
 
 class Tools[R](Collection[R]):
     """Workspace-wide HTTP tools an agent can be granted."""
