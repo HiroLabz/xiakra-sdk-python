@@ -238,6 +238,7 @@
     "/v1/workspace/tables/*/rows/query"
   ],
   "rawOnly": {
+    "/v1/agents/{agent_id}/email": "Agent email sender settings are edited in the console; the SDK has no use for them yet.",
     "/v1/agents/{agent_id}/transfer-ownership": "Ownership transfer is a console action audited per user; the SDK has no use for it yet.",
     "/v1/agents/{agent_id}/observe/status": "Read by hiro-wizard and the hiro_observe_status MCP tool through the raw client; a typed facade arrives with the TypeScript observe module.",
     "/v1/admin/prompts": "Tenant-wide prompt registry owned by the console; the agent-scoped prompts namespace covers the SDK's case.",
@@ -348,6 +349,15 @@
     "/v1/files/{file_id}": "Binary download of a generated file (application/octet-stream); the JSON facade does not return bytes, so read it through the raw client.",
     "/v1/files/signed/{token}": "Binary download through a signed link that carries its own authority; the JSON facade does not return bytes, so fetch the URL directly.",
     "/v1/agents/{agent_id}/knowledge-managers": "Sets who may manage an agent's knowledge (owner only or workspace teammates), a console setting; SDK backends never change it.",
-    "/v1/agents/{agent_id}/documents/{document_id}/enabled": "Turns one knowledge document on or off for an agent from the console's knowledge list; SDK backends upload and search documents, they do not toggle them."
+    "/v1/agents/{agent_id}/documents/{document_id}/enabled": "Turns one knowledge document on or off for an agent from the console's knowledge list; SDK backends upload and search documents, they do not toggle them.",
+    "/v1/agents/*/customers/*": "Deleting a test customer erases a person and everything derived from them; it is a console action gated by workspace management, so the SDK has no use for it yet.",
+    "/v1/skills/*/archive": "Archiving a skill is a console authoring action; the SDK has no skills facade yet.",
+    "/v1/skills/*/unarchive": "Unarchiving a skill is a console authoring action; the SDK has no skills facade yet.",
+    "/v1/agents/{agent_id}/calls": "The agent's phone-call setting and whether calls can work, read and saved by the Calls card on the agent page; an SDK backend has no use for it yet.",
+    "/v1/agents/{agent_id}/calls/history": "The agent's call history for the Calls card; a typed facade can follow when calls reach the SDK.",
+    "/v1/phone-numbers/available": "Console action: buying a number spends the workspace's credits, so it is refused for an API key and an SDK backend never buys one.",
+    "/v1/phone-numbers": "Console action: buying a number spends the workspace's credits, so it is refused for an API key and an SDK backend never buys one.",
+    "/v1/phone-numbers/{number_id}/agent": "Console action: buying a number spends the workspace's credits, so it is refused for an API key and an SDK backend never buys one.",
+    "/v1/phone-numbers/{number_id}": "Console action: buying a number spends the workspace's credits, so it is refused for an API key and an SDK backend never buys one."
   }
 }
