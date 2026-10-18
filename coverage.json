@@ -263,6 +263,7 @@
     "/v1/agents/{agent_id}/triggers/{trigger_id}/capture": "A start/poll/cancel handshake the console wizard runs while a human fires a real event at the trigger's test URL; there is no payload to capture without that browser step.",
     "/v1/agents/{agent_id}/widget-config": "Chat-widget appearance (colors, launcher icon, position) an operator sets in the console; nothing an API-key caller runs an agent with reads it.",
     "/v1/agents/{agent_id}/widget/images": "Uploads the avatar or logo picture the chat widget shows, from the console form; the widget config it feeds is console-only too.",
+    "/v1/agents/{agent_id}/widget/images/{image_id}": "Removes an uploaded widget picture from the console form; the widget config it fed is console-only too.",
     "/v1/public/widget-images/{image_id}": "Serves an uploaded widget picture to the <img> tag on a customer's site by unguessable id; a browser fetch, never a call an SDK backend makes.",
     "/v1/agents/{agent_id}/workflow/executions/{execution_id}/stream": "SSE, not JSON: the facade's transport parses one body and would swallow the frames. Read it with the SDK's stream helper or raw plus your own reader.",
     "/v1/agents/{agent_id}/workflow/stream": "SSE, not JSON: the facade's transport parses one body and would swallow the frames. Read it with the SDK's stream helper or raw plus your own reader.",
