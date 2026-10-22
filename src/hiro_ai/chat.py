@@ -12,14 +12,27 @@ from __future__ import annotations
 
 from typing import Any, Unpack, cast
 
-from hiro_ai.agent_stream import AgentStream, AsyncAgentStream, stop_spec
+from hiro_ai.agent_stream import AgentStream, AsyncAgentStream, steer_spec, stop_spec
 from hiro_ai.http import ClientConfig, RequestSpec
 from hiro_ai.resources.activity import Conversations
 from hiro_ai.resources.base import Awaitable
 from hiro_ai.run import AgentIdentity, RunOptions, _principal, _require_end_user
-from hiro_ai.types import ForkResult, RunResult, StopResult
+from hiro_ai.types import ForkResult, Principal, RunResult, SteerResult, StopResult
 
 CONVERSATION_OPTION = "conversation"
+
+
+def _steer_request(
+    identity: AgentIdentity,
+    conversation_id: str,
+    message: str,
+    user: str | None,
+    principal: Principal | None,
+) -> RequestSpec:
+    """The steer request, refused first for an isolated agent with no end user."""
+    options = cast(RunOptions, {"user": user, "principal": principal})
+    _require_end_user(identity, options)
+    return steer_spec(conversation_id, message, _principal(options))
 
 
 def _on_fork(options: RunOptions, fork: ForkResult) -> RunOptions:
@@ -97,6 +110,23 @@ class ChatControls:
         """
         return cast(StopResult, self._call(stop_spec(run_id)))
 
+    def steer(
+        self,
+        conversation_id: str,
+        message: str,
+        *,
+        user: str | None = None,
+        principal: Principal | None = None,
+    ) -> SteerResult:
+        """Add ``message`` to the conversation's running reply without stopping it.
+
+        The reply answers it before it ends. Raises a 409 :class:`~hiro_ai.errors.HiroError`
+        with code ``no_run`` when no reply can take it (send it as a normal message instead)
+        or ``approval_pending`` while a card waits, and a 429 past five waiting messages.
+        """
+        spec = _steer_request(self.identity, conversation_id, message, user, principal)
+        return cast(SteerResult, self._call(spec))
+
 
 class AsyncChatControls:
     """The awaitable twin of :class:`ChatControls`.
@@ -165,3 +195,15 @@ class AsyncChatControls:
     async def stop_stream(self, run_id: str) -> StopResult:
         """The awaitable twin of :meth:`ChatControls.stop_stream`."""
         return cast(StopResult, await self._call(stop_spec(run_id)))
+
+    async def steer(
+        self,
+        conversation_id: str,
+        message: str,
+        *,
+        user: str | None = None,
+        principal: Principal | None = None,
+    ) -> SteerResult:
+        """The awaitable twin of :meth:`ChatControls.steer`."""
+        spec = _steer_request(self.identity, conversation_id, message, user, principal)
+        return cast(SteerResult, await self._call(spec))

@@ -12,12 +12,12 @@ from __future__ import annotations
 from types import TracebackType
 from typing import Any, cast
 
-from hiro_ai.constants import HTTP_POST, STREAM_PATH
+from hiro_ai.constants import HTTP_POST, STEER_PATH, STREAM_PATH
 from hiro_ai.errors import StreamNotStartedError
 from hiro_ai.http import ClientConfig, RequestSpec, arequest, request
 from hiro_ai.resources.base import segment
 from hiro_ai.stream import StreamEvent, astream_events, stream_events
-from hiro_ai.types import RunResult, StopResult
+from hiro_ai.types import Principal, RunResult, StopResult
 
 STATUS_EVENT = "status"
 RESULT_EVENT = "result"
@@ -32,6 +32,14 @@ NOT_STARTED_MESSAGE = (
 def stop_spec(run_id: str) -> RequestSpec:
     """``POST /v1/agent/stream/{run_id}/stop`` — 202 while running, 404 once it is not."""
     return RequestSpec(f"{STREAM_PATH}/{segment(run_id)}{STOP_SUFFIX}", method=HTTP_POST)
+
+
+def steer_spec(conversation_id: str, message: str, principal: Principal | None) -> RequestSpec:
+    """``POST /v1/agent/steer`` — add a message to the conversation's running reply."""
+    body: dict[str, Any] = {"conversation_id": conversation_id, "message": message}
+    if principal is not None:
+        body["principal"] = principal
+    return RequestSpec(STEER_PATH, method=HTTP_POST, json=body)
 
 
 class _Tracker:

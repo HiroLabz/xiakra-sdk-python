@@ -12,7 +12,7 @@ import respx
 from hiro_ai import Client
 from hiro_ai.agent import Agent, AgentIdentity, AsyncAgent, IsolatedAgent
 from hiro_ai.agent_stream import AgentStream
-from hiro_ai.errors import IsolationError, NotFoundError, StreamNotStartedError
+from hiro_ai.errors import HiroError, IsolationError, NotFoundError, StreamNotStartedError
 from hiro_ai.http import ClientConfig
 
 AGENT_ID = "3f1a6c22-0000-4000-8000-000000000001"
@@ -269,3 +269,57 @@ async def test_async_edit_stream_and_switch() -> None:
     assert [frame.event async for frame in stream][-1] == "done"
     assert await handle.conversations.switch(CONVERSATION, REPLY) == BRANCH
     assert await handle.stop_stream(RUN_ID) == STOPPED
+
+
+STEER_URL = f"{BASE}/v1/agent/steer"
+
+
+@respx.mock
+def test_steer_posts_the_message_with_the_user_as_a_principal() -> None:
+    route = respx.post(STEER_URL).mock(return_value=httpx.Response(202, json={"queued": True}))
+    assert agent().steer(CONVERSATION, "also check order 4472", user="u_123") == {"queued": True}
+    assert route.calls[0].request.method == "POST"
+    assert body_of(route.calls[0]) == {
+        "conversation_id": CONVERSATION,
+        "message": "also check order 4472",
+        "principal": {"kind": "user", "id": "u_123"},
+    }
+
+
+@respx.mock
+def test_steer_sends_no_principal_when_no_end_user_is_named() -> None:
+    route = respx.post(STEER_URL).mock(return_value=httpx.Response(200, json={"queued": True}))
+    agent().steer(CONVERSATION, "and the refund?")
+    assert body_of(route.calls[0]) == {
+        "conversation_id": CONVERSATION,
+        "message": "and the refund?",
+    }
+
+
+@respx.mock
+def test_steer_surfaces_no_run_so_the_caller_can_send_it_normally() -> None:
+    error = {"error": {"code": "no_run", "message": "Nothing is running."}}
+    route = respx.post(STEER_URL).mock(return_value=httpx.Response(409, json=error))
+    with pytest.raises(HiroError) as caught:
+        agent().steer(CONVERSATION, "hi")
+    assert (caught.value.status, caught.value.code) == (409, "no_run")
+    assert route.call_count == 1
+
+
+@respx.mock
+def test_an_isolated_agent_refuses_to_steer_without_an_end_user() -> None:
+    route = respx.post(STEER_URL).mock(return_value=httpx.Response(200, json={"queued": True}))
+    isolated: IsolatedAgent[Any] = IsolatedAgent(
+        AgentIdentity(id=AGENT_ID, slug="isolated", name="Isolated", isolated=True), CONFIG
+    )
+    with pytest.raises(IsolationError):
+        isolated.steer(CONVERSATION, "hi")
+    assert not route.called
+
+
+@respx.mock
+async def test_async_steer_posts_the_same_request() -> None:
+    route = respx.post(STEER_URL).mock(return_value=httpx.Response(202, json={"queued": True}))
+    handle = AsyncAgent[Any](IDENTITY, CONFIG)
+    assert await handle.steer(CONVERSATION, "one more thing", user="u_1") == {"queued": True}
+    assert body_of(route.calls[0])["principal"] == {"kind": "user", "id": "u_1"}

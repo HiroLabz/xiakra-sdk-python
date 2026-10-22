@@ -192,6 +192,16 @@ class StopResult(TypedDict):
     stopping: bool
 
 
+class SteerResult(TypedDict):
+    """``POST /v1/agent/steer`` took the message; the running reply answers it before it ends.
+
+    A reply that cannot take it is refused with a 409: ``no_run`` (send it as a normal
+    message instead) or ``approval_pending`` (answer the card first), and 429 past five.
+    """
+
+    queued: bool
+
+
 class NiruSyncRefusal(TypedDict):
     """One skill Niru refused in ``skills.niru_sync``, with Niru's own reason."""
 
