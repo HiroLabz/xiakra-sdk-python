@@ -229,6 +229,44 @@ read tools need `mcp:control:read`, the write tools and test runs `mcp:control:w
 `hiro tools` needs `devspace:write`, which is why the one key carries all three. Run
 `hiro tools pull` afterwards to bring Claude Code's edits into your folder.
 
+## Test your agent: `hiro test`
+
+Write conversation tests as `.agenttest.yaml` files next to your code and run them from your
+machine or CI. Hiro judges every reply (text checks, tool checks, an AI reviewer, an AI customer
+for multi-turn chats) and shows each run in the agent's Quality > Conversation tests page.
+
+```yaml
+# tests/greets.agenttest.yaml
+test: Greets a new customer and offers help
+steps:
+  - say: Hi there!
+  - check:
+      mentions: help
+      critic: Explains what it can help with in a friendly way
+  - customer: A shopper who wants to exchange shoes for a bigger size
+    turns: 2
+repeat: 3
+must_pass: 2
+```
+
+```bash
+export HIRO_API_KEY=...                       # a key that may manage agents
+hiro test run tests/ --agent <agent-id>      # a hosted agent: Hiro runs it
+hiro test run tests/ --agent <agent-id> --driver openai --url http://localhost:8000/v1
+hiro test run tests/ --agent <agent-id> --driver http --url https://my-agent.test/chat --reply-field data.reply
+hiro test run tests/ --agent <agent-id> --driver command --command "python my_agent.py"
+hiro test validate tests/ --agent <agent-id>
+```
+
+- `--driver openai | http | command` drives an agent that runs outside Hiro: the CLI sends each
+  message to it and posts the reply back, and Hiro never calls your agent itself. Each request
+  carries `traceparent` and `OATP-Test-Run` headers (`HIRO_TEST_RUN` for a command).
+- Tool checks need the agent to report its calls (`tool_calls` in the reply); otherwise they are
+  reported as "not checked", never passed.
+- A file's `test:` name is its identity: running again updates that test instead of adding one.
+- `--junit FILE` and `--ctrf FILE` write reports for CI. Exit code 0 when every test passed
+  (flaky counts as passing), 1 when one failed, 2 for a usage or file problem.
+
 ## Agent spec: export, import, validate
 
 Every agent can be written out as one versioned document, `apiVersion: hiro.ai/v1`, in YAML
