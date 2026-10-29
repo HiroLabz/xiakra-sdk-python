@@ -1,4 +1,4 @@
-"""``hiro agents export | import | validate`` without the process: argv in, exit code out.
+"""``hiro agents export | import | validate | sync`` without the process: argv in, exit code out.
 
 Mirrors :mod:`hiro_ai.tools_cli.run`: the filesystem, the environment and the console arrive
 as an :class:`AgentsIo`, and the API is reached through the ordinary
@@ -13,8 +13,15 @@ from typing import Any
 
 from hiro_ai.agents_cli.args import AGENTS, EXPORT, IMPORT, USAGE, AgentsArgs, parse_args
 from hiro_ai.agents_cli.codes import EXIT_FAILED, EXIT_OK, EXIT_USAGE
+from hiro_ai.agents_cli.manifest import (
+    ManifestError,
+    load_manifest,
+    manifest_path,
+    save_manifest,
+)
 from hiro_ai.agents_cli.protocol import AgentsIo
 from hiro_ai.agents_cli.publish import HANDLERS as PUBLISH_HANDLERS
+from hiro_ai.agents_cli.sync import HANDLERS as SYNC_HANDLERS
 from hiro_ai.client import Client
 from hiro_ai.constants import (
     API_BASE_ENV,
@@ -66,8 +73,14 @@ def _export(args: AgentsArgs, io: AgentsIo, client: Client) -> int:
     if out is None:
         io.log(str(exported["document"]).rstrip("\n"))
         return EXIT_OK
-    io.write(out, str(exported["document"]))
+    document = str(exported["document"])
+    io.write(out, document)
     io.log(f"Wrote {out} ({exported['content_hash']}).")
+    tracking = manifest_path(args)
+    manifest = load_manifest(io, tracking)
+    manifest.record(out, args.target, str(exported["content_hash"]), document)
+    save_manifest(io, tracking, manifest)
+    io.log(f"Tracking it in {tracking}: hiro agents sync refreshes it after each publish.")
     return EXIT_OK
 
 
@@ -109,7 +122,7 @@ def run_agents(argv: list[str], io: AgentsIo) -> int:
     client = _connect(io)
     if client is None:
         return EXIT_FAILED
-    handlers = {EXPORT: _export, IMPORT: _import, **PUBLISH_HANDLERS}
+    handlers = {EXPORT: _export, IMPORT: _import, **PUBLISH_HANDLERS, **SYNC_HANDLERS}
     try:
         with client:
             return handlers.get(args.command, _validate)(args, io, client)
@@ -119,6 +132,9 @@ def run_agents(argv: list[str], io: AgentsIo) -> int:
             return EXIT_USAGE
         for line in error_lines(error):
             io.log(line)
+        return EXIT_FAILED
+    except ManifestError as error:
+        io.log(str(error))
         return EXIT_FAILED
     except OSError as error:
         io.log(f"Could not read or write the file: {error}")

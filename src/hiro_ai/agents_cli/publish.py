@@ -16,6 +16,7 @@ from typing import Any
 
 from hiro_ai.agents_cli.args import AgentsArgs
 from hiro_ai.agents_cli.codes import EXIT_FAILED, EXIT_OK, EXIT_USAGE
+from hiro_ai.agents_cli.manifest import load_manifest, manifest_path, save_manifest
 from hiro_ai.agents_cli.protocol import AgentsIo
 from hiro_ai.client import Client
 from hiro_ai.constants import TRANSPORT_ERROR_CODE
@@ -115,13 +116,23 @@ def _publish(args: AgentsArgs, io: AgentsIo, client: Client) -> int:
 
 
 def _deployed_agent(args: AgentsArgs, io: AgentsIo, client: Client) -> str | None:
+    """Save the file as a draft, of ``--agent``, of the agent it is tracked as, or a new one.
+
+    The file is tracked afterwards, so the next deploy updates the same agent instead of
+    importing a second copy, and ``sync`` can bring it back from the published version.
+    """
     document = io.read(args.target)
-    existing = args.options.get("--agent")
+    tracking = manifest_path(args)
+    manifest = load_manifest(io, tracking)
+    tracked = manifest.get(args.target)
+    existing = args.options.get("--agent") or (tracked.agent if tracked else None)
     if existing:
         result = client.agent(existing).spec.save_draft(document)
         io.log(f"Updated the draft of agent {existing} ({result.get('content_hash')}).")
         for warning in result.get("warnings") or []:
             io.log(warning)
+        manifest.record(args.target, existing, str(result.get("content_hash") or ""), document)
+        save_manifest(io, tracking, manifest)
         return existing
     result = client.agent_specs.import_spec(
         document, include_sample_documents=not args.no_sample_documents
@@ -134,6 +145,9 @@ def _deployed_agent(args: AgentsArgs, io: AgentsIo, client: Client) -> str | Non
             io.log(f"Created tool {tool['key']} (off until you test it).")
         return None
     io.log(f"Imported agent {agent['name']} ({agent['id']}).")
+    manifest.record(args.target, str(agent["id"]), str(result.get("content_hash") or ""), document)
+    save_manifest(io, tracking, manifest)
+    io.log(f"Tracking {args.target} in {tracking}.")
     return str(agent["id"])
 
 

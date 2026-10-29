@@ -63,7 +63,7 @@ def test_export_to_a_file_and_to_stdout() -> None:
     io = FakeIo()
     assert run_agents(["agents", "export", AGENT, "--out", "a.agent.yaml"], io) == EXIT_OK
     assert io.files["a.agent.yaml"] == DOCUMENT
-    assert "sha256:abc" in io.lines[-1]
+    assert "sha256:abc" in io.lines[-2]
     stdout = FakeIo()
     assert run_agents(["agents", "export", AGENT, "--format", "json"], stdout) == EXIT_OK
     assert stdout.lines[-1] == DOCUMENT.rstrip("\n")

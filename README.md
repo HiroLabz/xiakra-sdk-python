@@ -305,6 +305,24 @@ publishes even if a blocking rule failed, and the reason is saved on the version
 draft agent, or saves it as the draft of `--agent`, and publishes it with `--publish`.
 Exit codes: 0 published, 1 refused by the release rules or readiness, 2 usage or network error.
 
+### Keeping spec files in sync with the published agent
+
+A spec file has no agent id in it, so `hiro.agents.json` (next to where you run the CLI, or
+`--manifest PATH`) records which file is which agent. `export --out` and `deploy` add the file
+to it; commit it alongside the specs. It holds no secret.
+
+```bash
+hiro agents export <agent-id> --format json --out agents/summarizer.json   # starts tracking
+hiro agents sync            # rewrite every tracked file from its agent's published version
+hiro agents sync --check    # write nothing; exit 1 if any file is behind (for CI)
+```
+
+`sync` exports each agent's `live` version (`--source draft` for the draft) in the format the
+file's extension names, and writes only files whose text changed. A file edited by hand since
+the last export, deploy or sync is left alone and reported: deploy it, or pass `--force` to
+replace it. A tracked file deploys back to the same agent, so `hiro agents deploy <file>`
+updates it instead of importing a copy; `--agent` still overrides that.
+
 ## Generating
 
 `hiro generate` reads your workspace manifest and emits one module: a `TypedDict` per

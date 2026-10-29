@@ -6,24 +6,27 @@ from typing import NamedTuple
 
 AGENTS = "agents"
 EXPORT, IMPORT, VALIDATE = "export", "import", "validate"
-PUBLISH, DEPLOY = "publish", "deploy"
+PUBLISH, DEPLOY, SYNC = "publish", "deploy", "sync"
 USAGE = (
     "usage: hiro agents export <agent-id> [--format yaml|json] [--source draft|live] "
-    "[--out PATH]\n"
+    "[--out PATH] [--manifest PATH]\n"
     "       hiro agents import <file> [--no-sample-documents]\n"
     "       hiro agents validate <file>\n"
     "       hiro agents publish <agent-id> [--override-reason TEXT]\n"
     "       hiro agents deploy <file> [--agent ID] [--publish] [--override-reason TEXT] "
-    "[--no-sample-documents]"
+    "[--no-sample-documents] [--manifest PATH]\n"
+    "       hiro agents sync [--check] [--force] [--source live|draft] [--manifest PATH]"
 )
-VALUE_FLAGS = {"--format", "--source", "--out", "--override-reason", "--agent"}
+VALUE_FLAGS = {"--format", "--source", "--out", "--override-reason", "--agent", "--manifest"}
 FLAGS_BY_COMMAND = {
-    EXPORT: {"--format", "--source", "--out"},
+    EXPORT: {"--format", "--source", "--out", "--manifest"},
     IMPORT: {"--no-sample-documents"},
     VALIDATE: set(),
     PUBLISH: {"--override-reason"},
-    DEPLOY: {"--agent", "--publish", "--override-reason", "--no-sample-documents"},
+    DEPLOY: {"--agent", "--publish", "--override-reason", "--no-sample-documents", "--manifest"},
+    SYNC: {"--check", "--force", "--source", "--manifest"},
 }
+NO_TARGET = {SYNC}
 FORMATS = {"yaml", "json"}
 SOURCES = {"draft", "live"}
 
@@ -36,6 +39,8 @@ class AgentsArgs(NamedTuple):
     options: dict[str, str]
     no_sample_documents: bool
     publish: bool = False
+    check: bool = False
+    force: bool = False
 
 
 def parse_args(argv: list[str]) -> AgentsArgs:
@@ -62,7 +67,11 @@ def parse_args(argv: list[str]) -> AgentsArgs:
         else:
             targets.append(token)
         index += 1
-    if len(targets) != 1:
+    if command in NO_TARGET:
+        if targets:
+            raise ValueError(f"hiro agents {command} takes no argument.\n{USAGE}")
+        targets.append("")
+    elif len(targets) != 1:
         raise ValueError(f"hiro agents {command} needs exactly one argument.\n{USAGE}")
     if options.get("--format", "yaml") not in FORMATS:
         raise ValueError(f"--format must be yaml or json.\n{USAGE}")
@@ -76,4 +85,6 @@ def parse_args(argv: list[str]) -> AgentsArgs:
         options,
         "--no-sample-documents" in switches,
         "--publish" in switches,
+        "--check" in switches,
+        "--force" in switches,
     )
