@@ -305,6 +305,48 @@ publishes even if a blocking rule failed, and the reason is saved on the version
 draft agent, or saves it as the draft of `--agent`, and publishes it with `--publish`.
 Exit codes: 0 published, 1 refused by the release rules or readiness, 2 usage or network error.
 
+### Deploying with no console steps
+
+An imported agent is a draft and its HTTP tools start off. One command takes it to a live
+agent a live key can run:
+
+```bash
+export HIRO_API_BASE=https://staging-api.xiakra.com   # required: there is no default host
+export HIRO_API_KEY=...                               # a key that may manage agents
+export PLANNER_IDENTITY_SECRET=...                    # from your secret store, never a file
+hiro agents deploy planner.agent.yaml --tools planner.tools.json --publish --activate
+```
+
+`planner.tools.json` names, for each HTTP tool to turn on, the arguments of its test call and
+the environment variable holding its `identity_secret`:
+
+```json
+{"lookup_call": {"args": {"id": "42"}, "secret_env": "PLANNER_IDENTITY_SECRET"}}
+```
+
+The steps run in the order the server requires, and the first failure stops the deploy:
+
+1. The spec is imported as a draft (or saved as the draft of the agent the file is tracked as).
+   A tool key that clashes with an existing tool is renamed (`lookup_call_2`); the tools file
+   still uses the spec's key, and the renamed tool is the one turned on.
+2. Each listed tool gets its `identity_secret` from the named variable, is tested with a real
+   call using `args`, and is turned on only if that test passes. Publishing refuses an agent
+   whose chosen tools are off, and a published version keeps only tested tools.
+3. The draft is published, under its release rules.
+4. The agent is set active, so a live key no longer gets `409 agent_not_active`.
+
+The secret is read from the environment and never printed. The server stores it encrypted
+and only ever returns `***`. The tools file holds no secret, so commit it with the spec.
+The same steps one at a time:
+
+```bash
+hiro agents enable-tool lookup_call --args '{"id": "42"}' --secret-env PLANNER_IDENTITY_SECRET
+hiro agents publish <agent-id>
+hiro agents activate <agent-id>
+```
+
+A tool's header credentials (an `Authorization` header, say) are still set in the console.
+
 ### Keeping spec files in sync with the published agent
 
 A spec file has no agent id in it, so `hiro.agents.json` (next to where you run the CLI, or
@@ -618,7 +660,7 @@ except HiroError as error:
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `HIRO_API_KEY` | — | required |
-| `HIRO_API_BASE` | `https://api.xiakra.com` | API root |
+| `HIRO_API_BASE` | none: required | API root. There is no default host; a client or CLI refuses to start without one, so a key is never sent to a host you did not name. |
 | `HIRO_PRODUCT` | `hiro-console` | product slug the key is issued for |
 | `HIRO_CONSOLE_URL` | `console.` + the API domain | console link `hiro tools` prints |
 | `HIRO_TOOL_SECRET_<NAME>` | — | a secret for `hiro tools run`; wins over `.env` |

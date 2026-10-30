@@ -22,10 +22,10 @@ from hiro_ai.agents_cli.manifest import (
 from hiro_ai.agents_cli.protocol import AgentsIo
 from hiro_ai.agents_cli.publish import HANDLERS as PUBLISH_HANDLERS
 from hiro_ai.agents_cli.sync import HANDLERS as SYNC_HANDLERS
+from hiro_ai.base_url import MISSING_BASE_MESSAGE, configured_base_url
 from hiro_ai.client import Client
 from hiro_ai.constants import (
     API_BASE_ENV,
-    API_BASE_URL,
     API_KEY_ENV,
     DEFAULT_PRODUCT,
     PRODUCT_ENV,
@@ -49,9 +49,13 @@ def _connect(io: AgentsIo) -> Client | None:
     if not key:
         io.log(MISSING_KEY)
         return None
+    base_url = configured_base_url(environ.get(API_BASE_ENV))
+    if base_url is None:
+        io.log(MISSING_BASE_MESSAGE)
+        return None
     return Client(
         api_key=key,
-        base_url=environ.get(API_BASE_ENV) or API_BASE_URL,
+        base_url=base_url,
         product=environ.get(PRODUCT_ENV) or DEFAULT_PRODUCT,
     )
 

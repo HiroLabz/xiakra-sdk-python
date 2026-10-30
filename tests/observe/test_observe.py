@@ -385,7 +385,8 @@ def test_a_key_only_in_dotenv_turns_tracing_on(
 
 def test_other_dotenv_variables_are_not_exported(tmp_path: Path):
     (tmp_path / ".env").write_text(
-        f"HIRO_OBSERVE_KEY={RUNTIME_KEY}\nOPENAI_API_KEY=sk-live\nDATABASE_URL=postgres://x\n"
+        f"HIRO_OBSERVE_KEY={RUNTIME_KEY}\nHIRO_API_BASE=https://api.test\n"
+        "OPENAI_API_KEY=sk-live\nDATABASE_URL=postgres://x\n"
     )
     before = dict(os.environ)
 
@@ -393,6 +394,16 @@ def test_other_dotenv_variables_are_not_exported(tmp_path: Path):
     assert dict(os.environ) == before
     assert "OPENAI_API_KEY" not in os.environ
     assert "HIRO_OBSERVE_KEY" not in os.environ
+
+
+def test_a_key_without_a_host_stays_off_and_sends_nothing(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, exported: InMemorySpanExporter
+):
+    (tmp_path / ".env").write_text(f"HIRO_OBSERVE_KEY={RUNTIME_KEY}\n")
+
+    assert observe.init() is False
+    assert "HIRO_API_BASE" in caplog.text
+    assert RUNTIME_KEY not in caplog.text
 
 
 def test_an_unreadable_dotenv_does_not_raise(tmp_path: Path, caplog: pytest.LogCaptureFixture):

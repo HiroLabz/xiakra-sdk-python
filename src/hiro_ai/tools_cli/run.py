@@ -14,8 +14,9 @@ import posixpath
 import re
 from typing import Any, Protocol
 
+from hiro_ai.base_url import MISSING_BASE_MESSAGE, configured_base_url
 from hiro_ai.client import Client
-from hiro_ai.constants import API_BASE_ENV, API_BASE_URL, API_KEY_ENV, DEFAULT_PRODUCT, PRODUCT_ENV
+from hiro_ai.constants import API_BASE_ENV, API_KEY_ENV, DEFAULT_PRODUCT, PRODUCT_ENV
 from hiro_ai.errors import HiroError
 from hiro_ai.tools_cli.args import INIT, PULL, PUSH, TOOLS, USAGE, ToolsArgs, parse_args
 from hiro_ai.tools_cli.output import console_link, error_lines, issue_lines, run_lines
@@ -97,9 +98,13 @@ def _connect(io: ToolsIo, base_url: str | None) -> Client | None:
     if not key:
         io.log(MISSING_KEY)
         return None
+    base = configured_base_url(environ.get(API_BASE_ENV), base_url)
+    if base is None:
+        io.log(MISSING_BASE_MESSAGE)
+        return None
     return Client(
         api_key=key,
-        base_url=environ.get(API_BASE_ENV) or base_url or API_BASE_URL,
+        base_url=base,
         product=environ.get(PRODUCT_ENV) or DEFAULT_PRODUCT,
     )
 

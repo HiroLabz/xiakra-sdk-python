@@ -14,7 +14,8 @@ from pathlib import Path
 from typing import Final
 from urllib.parse import urlsplit
 
-from hiro_ai.constants import API_BASE_ENV, API_BASE_URL, AUTH_HEADER, AUTH_SCHEME
+from hiro_ai.base_url import require_base_url
+from hiro_ai.constants import API_BASE_ENV, AUTH_HEADER, AUTH_SCHEME
 
 OBSERVE_KEY_ENV: Final[str] = "HIRO_OBSERVE_KEY"
 OTLP_TRACES_PATH: Final[str] = "/v1/otlp/v1/traces"
@@ -135,9 +136,7 @@ def resolve_settings(
     key = _first(api_key, environ.get(OBSERVE_KEY_ENV)) or _first(file_value(OBSERVE_KEY_ENV))
     if not key:
         return None
-    base = _first(base_url, environ.get(API_BASE_ENV)) or _first(
-        file_value(API_BASE_ENV), API_BASE_URL
-    )
+    base = require_base_url(base_url, environ.get(API_BASE_ENV), file_value(API_BASE_ENV))
     check_base_url(base)
     return ObserveSettings(
         api_key=key,

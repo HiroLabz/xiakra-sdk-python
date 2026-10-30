@@ -20,6 +20,7 @@ from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
+from hiro_ai.base_url import MissingBaseUrlError
 from hiro_ai.observe._config import (
     DEFAULT_TRACE_NAME,
     ENV_FILE_NAME,
@@ -45,6 +46,7 @@ MISSING_EXTRA_WARNING: Final[str] = (
     "hiro_ai.observe is off: the observe extra is not installed. "
     'Run `pip install "hiro-ai[observe]"`.'
 )
+MISSING_BASE_WARNING: Final[str] = "hiro_ai.observe is off: %s"
 START_FAILED_WARNING: Final[str] = "hiro_ai.observe is off: tracing could not start (%s)."
 INSTRUMENTOR_INACTIVE_WARNING: Final[str] = (
     "hiro_ai.observe could not instrument the OpenAI SDK; model calls will not be traced. "
@@ -168,6 +170,9 @@ def init(
         _start(settings)
     except UnsupportedBaseURLError:
         LOGGER.warning(UNSUPPORTED_BASE_WARNING)
+        return False
+    except MissingBaseUrlError as error:
+        LOGGER.warning(MISSING_BASE_WARNING, error)
         return False
     except ImportError:
         LOGGER.warning(MISSING_EXTRA_WARNING)

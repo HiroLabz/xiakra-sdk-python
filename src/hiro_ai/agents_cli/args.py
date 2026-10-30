@@ -7,23 +7,46 @@ from typing import NamedTuple
 AGENTS = "agents"
 EXPORT, IMPORT, VALIDATE = "export", "import", "validate"
 PUBLISH, DEPLOY, SYNC = "publish", "deploy", "sync"
+ACTIVATE, ENABLE_TOOL = "activate", "enable-tool"
 USAGE = (
     "usage: hiro agents export <agent-id> [--format yaml|json] [--source draft|live] "
     "[--out PATH] [--manifest PATH]\n"
     "       hiro agents import <file> [--no-sample-documents]\n"
     "       hiro agents validate <file>\n"
     "       hiro agents publish <agent-id> [--override-reason TEXT]\n"
-    "       hiro agents deploy <file> [--agent ID] [--publish] [--override-reason TEXT] "
-    "[--no-sample-documents] [--manifest PATH]\n"
+    "       hiro agents deploy <file> [--agent ID] [--tools FILE] [--publish] [--activate] "
+    "[--override-reason TEXT] [--no-sample-documents] [--manifest PATH]\n"
+    "       hiro agents activate <agent-id>\n"
+    "       hiro agents enable-tool <tool-key> [--args JSON] [--secret-env NAME]\n"
     "       hiro agents sync [--check] [--force] [--source live|draft] [--manifest PATH]"
 )
-VALUE_FLAGS = {"--format", "--source", "--out", "--override-reason", "--agent", "--manifest"}
+VALUE_FLAGS = {
+    "--format",
+    "--source",
+    "--out",
+    "--override-reason",
+    "--agent",
+    "--manifest",
+    "--tools",
+    "--args",
+    "--secret-env",
+}
 FLAGS_BY_COMMAND = {
     EXPORT: {"--format", "--source", "--out", "--manifest"},
     IMPORT: {"--no-sample-documents"},
     VALIDATE: set(),
     PUBLISH: {"--override-reason"},
-    DEPLOY: {"--agent", "--publish", "--override-reason", "--no-sample-documents", "--manifest"},
+    DEPLOY: {
+        "--agent",
+        "--tools",
+        "--publish",
+        "--activate",
+        "--override-reason",
+        "--no-sample-documents",
+        "--manifest",
+    },
+    ACTIVATE: set(),
+    ENABLE_TOOL: {"--args", "--secret-env"},
     SYNC: {"--check", "--force", "--source", "--manifest"},
 }
 NO_TARGET = {SYNC}
@@ -41,6 +64,7 @@ class AgentsArgs(NamedTuple):
     publish: bool = False
     check: bool = False
     force: bool = False
+    activate: bool = False
 
 
 def parse_args(argv: list[str]) -> AgentsArgs:
@@ -77,6 +101,8 @@ def parse_args(argv: list[str]) -> AgentsArgs:
         raise ValueError(f"--format must be yaml or json.\n{USAGE}")
     if options.get("--source", "draft") not in SOURCES:
         raise ValueError(f"--source must be draft or live.\n{USAGE}")
+    if "--activate" in switches and "--publish" not in switches:
+        raise ValueError(f"--activate needs --publish: only a published agent can run.\n{USAGE}")
     if "--override-reason" in options and not options["--override-reason"].strip():
         raise ValueError(f"--override-reason needs a reason.\n{USAGE}")
     return AgentsArgs(
@@ -87,4 +113,5 @@ def parse_args(argv: list[str]) -> AgentsArgs:
         "--publish" in switches,
         "--check" in switches,
         "--force" in switches,
+        "--activate" in switches,
     )

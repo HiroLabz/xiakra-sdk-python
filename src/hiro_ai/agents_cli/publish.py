@@ -16,6 +16,8 @@ from typing import Any
 
 from hiro_ai.agents_cli.args import AgentsArgs
 from hiro_ai.agents_cli.codes import EXIT_FAILED, EXIT_OK, EXIT_USAGE
+from hiro_ai.agents_cli.headless import HANDLERS as HEADLESS_HANDLERS
+from hiro_ai.agents_cli.headless import activate_agent, enable_tools_from_file
 from hiro_ai.agents_cli.manifest import load_manifest, manifest_path, save_manifest
 from hiro_ai.agents_cli.protocol import AgentsIo
 from hiro_ai.client import Client
@@ -115,8 +117,13 @@ def _publish(args: AgentsArgs, io: AgentsIo, client: Client) -> int:
     return publish_agent(client, io, args.target, args.options.get("--override-reason"))
 
 
-def _deployed_agent(args: AgentsArgs, io: AgentsIo, client: Client) -> str | None:
+def _deployed_agent(
+    args: AgentsArgs, io: AgentsIo, client: Client
+) -> tuple[str | None, list[Mapping[str, Any]]]:
     """Save the file as a draft, of ``--agent``, of the agent it is tracked as, or a new one.
+
+    Returns the agent id (``None`` for a Tool document) and the tools this deploy created,
+    whose keys the import may have renamed to avoid a clash.
 
     The file is tracked afterwards, so the next deploy updates the same agent instead of
     importing a second copy, and ``sync`` can bring it back from the published version.
@@ -133,7 +140,7 @@ def _deployed_agent(args: AgentsArgs, io: AgentsIo, client: Client) -> str | Non
             io.log(warning)
         manifest.record(args.target, existing, str(result.get("content_hash") or ""), document)
         save_manifest(io, tracking, manifest)
-        return existing
+        return existing, list(result.get("tools") or [])
     result = client.agent_specs.import_spec(
         document, include_sample_documents=not args.no_sample_documents
     )
@@ -143,22 +150,31 @@ def _deployed_agent(args: AgentsArgs, io: AgentsIo, client: Client) -> str | Non
     if not agent:
         for tool in result.get("tools") or []:
             io.log(f"Created tool {tool['key']} (off until you test it).")
-        return None
+        return None, list(result.get("tools") or [])
     io.log(f"Imported agent {agent['name']} ({agent['id']}).")
     manifest.record(args.target, str(agent["id"]), str(result.get("content_hash") or ""), document)
     save_manifest(io, tracking, manifest)
     io.log(f"Tracking {args.target} in {tracking}.")
-    return str(agent["id"])
+    return str(agent["id"]), list(result.get("tools") or [])
 
 
 def _deploy(args: AgentsArgs, io: AgentsIo, client: Client) -> int:
-    agent_id = _deployed_agent(args, io, client)
+    """Draft, then turn on the listed tools, then publish, then activate: the server's order."""
+    agent_id, created = _deployed_agent(args, io, client)
+    tools = args.options.get("--tools")
+    if tools:
+        code = enable_tools_from_file(client, io, tools, created)
+        if code != EXIT_OK:
+            return code
     if not args.publish:
         return EXIT_OK
     if agent_id is None:
         io.log(TOOL_SPEC_PUBLISH)
         return EXIT_USAGE
-    return publish_agent(client, io, agent_id, args.options.get("--override-reason"))
+    code = publish_agent(client, io, agent_id, args.options.get("--override-reason"))
+    if code != EXIT_OK or not args.activate:
+        return code
+    return activate_agent(client, io, agent_id)
 
 
-HANDLERS = {"publish": _publish, "deploy": _deploy}
+HANDLERS = {"publish": _publish, "deploy": _deploy, **HEADLESS_HANDLERS}

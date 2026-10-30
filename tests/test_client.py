@@ -9,8 +9,9 @@ import pytest
 import respx
 
 from hiro_ai.agent import AgentIdentity
+from hiro_ai.base_url import MissingBaseUrlError
 from hiro_ai.client import AsyncClient, Client, resolve_config
-from hiro_ai.constants import API_BASE_ENV, API_BASE_URL, API_KEY_ENV, DEFAULT_PRODUCT, PRODUCT_ENV
+from hiro_ai.constants import API_BASE_ENV, API_KEY_ENV, DEFAULT_PRODUCT, PRODUCT_ENV
 from hiro_ai.errors import AgentIdError, IsolationError, ValidationError
 
 AGENT_ID = "3f1a6c22-0000-4000-8000-000000000001"
@@ -32,14 +33,25 @@ def test_reads_the_key_base_and_product_from_the_environment(
 
 def test_arguments_beat_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(API_KEY_ENV, "hiro_sk_env")
-    assert resolve_config(api_key="explicit").api_key == "explicit"
+    assert resolve_config(api_key="explicit", base_url="https://api.test").api_key == "explicit"
 
 
-def test_defaults_the_base_url_and_product(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv(API_BASE_ENV, raising=False)
+def test_defaults_the_product(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(PRODUCT_ENV, raising=False)
-    config = resolve_config(api_key="k")
-    assert (config.base_url, config.product) == (API_BASE_URL, DEFAULT_PRODUCT)
+    assert resolve_config(api_key="k", base_url="https://api.test").product == DEFAULT_PRODUCT
+
+
+@pytest.mark.parametrize("unset", [None, "", "   "])
+def test_an_unset_host_is_refused_before_any_request(
+    monkeypatch: pytest.MonkeyPatch, unset: str | None
+) -> None:
+    if unset is None:
+        monkeypatch.delenv(API_BASE_ENV, raising=False)
+    else:
+        monkeypatch.setenv(API_BASE_ENV, unset)
+    with pytest.raises(MissingBaseUrlError) as caught:
+        Client(api_key="hiro_sk_secret")
+    assert API_BASE_ENV in str(caught.value)
 
 
 def test_a_missing_key_says_what_to_do(monkeypatch: pytest.MonkeyPatch) -> None:

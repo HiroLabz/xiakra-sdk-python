@@ -20,8 +20,9 @@ from collections.abc import Mapping
 from typing import Any, NamedTuple
 
 from hiro_ai.agents_cli.codes import EXIT_FAILED, EXIT_OK, EXIT_USAGE
+from hiro_ai.base_url import MISSING_BASE_MESSAGE, configured_base_url
 from hiro_ai.client import Client
-from hiro_ai.constants import API_BASE_ENV, API_BASE_URL, API_KEY_ENV, DEFAULT_PRODUCT, PRODUCT_ENV
+from hiro_ai.constants import API_BASE_ENV, API_KEY_ENV, DEFAULT_PRODUCT, PRODUCT_ENV
 from hiro_ai.errors import HiroError
 from hiro_ai.test_cli.args import (
     DEFAULT_TIMEOUT_S,
@@ -58,10 +59,15 @@ def _client(io: TestIo) -> Client | None:
     environ = io.environ()
     key = environ.get(API_KEY_ENV, "").strip()
     if not key:
+        io.log(MISSING_KEY)
+        return None
+    base_url = configured_base_url(environ.get(API_BASE_ENV))
+    if base_url is None:
+        io.log(MISSING_BASE_MESSAGE)
         return None
     return Client(
         api_key=key,
-        base_url=environ.get(API_BASE_ENV) or API_BASE_URL,
+        base_url=base_url,
         product=environ.get(PRODUCT_ENV) or DEFAULT_PRODUCT,
     )
 
@@ -218,7 +224,6 @@ def run_test_cli(argv: list[str], io: TestIo) -> int:
         return EXIT_USAGE
     client = _client(io)
     if client is None:
-        io.log(MISSING_KEY)
         return EXIT_USAGE
     try:
         with client:

@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 
 from conftest import AGENT_ID, SECOND_AGENT_ID, agent, field, manifest
-from hiro_ai.constants import API_KEY_ENV
+from hiro_ai.constants import API_BASE_ENV, API_KEY_ENV
 from hiro_ai.generate.emit_client import DuplicateIdentifierError, emit_client
 from hiro_ai.generate.emit_types import (
     TypeNames,
@@ -186,6 +186,7 @@ def test_a_display_name_with_quotes_survives_as_a_literal(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv(API_KEY_ENV, "hiro_sk_test")
+    monkeypatch.setenv(API_BASE_ENV, "https://api.test")
     hostile = 'The "Support" Agent \\ bot'
     source = emit_client(manifest(agent(name=hostile)))
     namespace: dict[str, Any] = {}
@@ -257,6 +258,7 @@ def test_a_table_name_cannot_close_the_docstring_it_lands_in(
 ) -> None:
     """I7: a table name is free text written into the customer's repository."""
     monkeypatch.setenv(API_KEY_ENV, "hiro_sk_test")
+    monkeypatch.setenv(API_BASE_ENV, "https://api.test")
     hostile = {
         "id": "tbl_1",
         "name": 'tickets"""\nimport os\n"""',

@@ -55,6 +55,36 @@ def test_a_missing_key_is_explained() -> None:
     assert "HIRO_API_KEY" in io.lines[0]
 
 
+@respx.mock(assert_all_mocked=True)
+def test_a_key_without_a_host_is_refused_and_sends_nothing() -> None:
+    io = FakeIo(env={"HIRO_API_KEY": "hiro_sk_secret"})
+    assert run_agents(["agents", "validate", "a.yaml"], io) == EXIT_FAILED
+    assert "HIRO_API_BASE" in io.lines[0]
+    assert "hiro_sk_secret" not in "".join(io.lines)
+    assert not respx.calls
+
+
+@respx.mock
+def test_a_refused_import_names_the_field() -> None:
+    respx.post(f"{API}/v1/agent-specs/import").mock(
+        return_value=httpx.Response(
+            422,
+            json={
+                "error": {
+                    "code": "agent_spec_rejected",
+                    "message": "Name must start with a letter.",
+                    "details": {
+                        "findings": [{"path": "metadata.name", "reason": "Name must start."}]
+                    },
+                }
+            },
+        )
+    )
+    io = FakeIo(files={"a.yaml": DOCUMENT})
+    assert run_agents(["agents", "import", "a.yaml"], io) == EXIT_FAILED
+    assert "metadata.name: Name must start." in io.lines
+
+
 @respx.mock
 def test_export_to_a_file_and_to_stdout() -> None:
     route = respx.get(f"{API}/v1/agents/{AGENT}/spec").mock(

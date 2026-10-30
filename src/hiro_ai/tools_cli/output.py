@@ -20,6 +20,7 @@ API_HOST_PREFIX = "api."
 CONSOLE_HOST_PREFIX = "console."
 DEV_SPACE_CONSOLE_PATH = "/dev-space"
 ISSUES_KEY = "issues"
+FINDINGS_KEY = "findings"
 
 
 def console_url(environ: Mapping[str, str], base_url: str) -> str:
@@ -53,11 +54,21 @@ def issue_lines(issues: Any) -> list[str]:
     return lines
 
 
+def finding_lines(findings: Any) -> list[str]:
+    """``path: reason`` for each field a refused spec got wrong."""
+    return [
+        f"{finding.get('path')}: {finding.get('reason')}"
+        for finding in findings or []
+        if isinstance(finding, Mapping)
+    ]
+
+
 def error_lines(error: HiroError) -> list[str]:
     """The server's own message, then whatever its details say about where and why."""
     details = error.details if isinstance(error.details, Mapping) else {}
     lines = [error.message]
     lines += issue_lines(details.get(ISSUES_KEY))
+    lines += finding_lines(details.get(FINDINGS_KEY))
     if error.status == 409:
         lines += conflict_lines(details)
     return lines

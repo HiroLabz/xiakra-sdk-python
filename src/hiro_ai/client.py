@@ -14,11 +14,11 @@ from typing import Any, TypedDict, Unpack
 from uuid import UUID
 
 from hiro_ai.agent import Agent, AgentIdentity, AsyncAgent, AsyncIsolatedAgent, IsolatedAgent
+from hiro_ai.base_url import require_base_url
 from hiro_ai.constants import (
     AGENTS_PATH,
     ALERTS_PATH,
     API_BASE_ENV,
-    API_BASE_URL,
     API_KEY_ENV,
     APPROVALS_PATH,
     CONVERSATIONS_PATH,
@@ -103,7 +103,7 @@ def resolve_config(**overrides: Unpack[ClientOptions]) -> ClientConfig:
         raise RuntimeError(MISSING_KEY_MESSAGE)
     return ClientConfig(
         api_key=api_key,
-        base_url=overrides.get("base_url") or os.environ.get(API_BASE_ENV) or API_BASE_URL,
+        base_url=require_base_url(overrides.get("base_url"), os.environ.get(API_BASE_ENV)),
         product=overrides.get("product") or os.environ.get(PRODUCT_ENV) or DEFAULT_PRODUCT,
         timeout_s=overrides.get("timeout_s", REQUEST_TIMEOUT_S),
         retry_delay_s=overrides.get("retry_delay_s", RETRY_BASE_DELAY_S),

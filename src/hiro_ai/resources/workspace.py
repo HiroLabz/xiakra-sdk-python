@@ -267,6 +267,10 @@ class Agents[R](Namespace[R]):
     def create(self, spec: JsonObject) -> R:
         return self._post(body=spec)
 
+    def update(self, agent_id: str, changes: JsonObject) -> R:
+        """Change one agent, such as ``{"status": "active"}`` after its first publish."""
+        return self._patch(f"/{segment(agent_id)}", changes)
+
     def bulk(
         self,
         action: str,

@@ -11,7 +11,6 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from hiro_ai.constants import (
-    API_BASE_URL,
     DEFAULT_PRODUCT,
     HTTP_GET,
     MAX_RETRIES,
@@ -32,7 +31,7 @@ class ClientConfig:
     """
 
     api_key: str
-    base_url: str = API_BASE_URL
+    base_url: str
     product: str = DEFAULT_PRODUCT
     timeout_s: float = REQUEST_TIMEOUT_S
     retry_delay_s: float = RETRY_BASE_DELAY_S

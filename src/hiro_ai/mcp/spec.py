@@ -15,7 +15,8 @@ import dataclasses
 import os
 from typing import Final
 
-from hiro_ai.constants import API_BASE_ENV, API_BASE_URL, API_KEY_ENV
+from hiro_ai.base_url import require_base_url
+from hiro_ai.constants import API_BASE_ENV, API_KEY_ENV
 
 SERVER_NAME: Final[str] = "hiro"
 MCP_PATH: Final[str] = "/v1/mcp"
@@ -61,7 +62,7 @@ def resolve_spec(environ: dict[str, str] | None = None) -> McpServerSpec:
     api_key = (env.get(API_KEY_ENV) or "").strip()
     if not api_key:
         raise MissingApiKeyError(MISSING_KEY_MESSAGE)
-    base_url = (env.get(API_BASE_ENV) or API_BASE_URL).strip() or API_BASE_URL
+    base_url = require_base_url(env.get(API_BASE_ENV))
     return McpServerSpec(name=SERVER_NAME, url=mcp_url(base_url), api_key=api_key)
 
 

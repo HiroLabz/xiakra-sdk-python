@@ -13,6 +13,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Protocol
 
+from hiro_ai.base_url import MissingBaseUrlError
 from hiro_ai.mcp.config_io import ConfigParseError, parse_json, parse_toml
 from hiro_ai.mcp.install import (
     OUTCOME_FAILED,
@@ -57,7 +58,7 @@ def _render(result: InstallResult) -> str:
 def _configure(io: McpIo) -> int:
     try:
         spec = resolve_spec(io.environ())
-    except MissingApiKeyError as error:
+    except (MissingApiKeyError, MissingBaseUrlError) as error:
         io.log(str(error))
         return EXIT_FAILED
 
