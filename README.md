@@ -566,7 +566,7 @@ you want the spans sent right away.
 send to Hiro without code changes. Point it at Hiro and give it the runtime key:
 
 ```bash
-export LANGSMITH_ENDPOINT=https://api.hiro.ai/v1
+export LANGSMITH_ENDPOINT=https://api.xiakra.com/v1
 export LANGSMITH_API_KEY=<runtime key>
 ```
 
@@ -618,7 +618,7 @@ except HiroError as error:
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `HIRO_API_KEY` | — | required |
-| `HIRO_API_BASE` | `https://api.hiro.ai` | API root |
+| `HIRO_API_BASE` | `https://api.xiakra.com` | API root |
 | `HIRO_PRODUCT` | `hiro-console` | product slug the key is issued for |
 | `HIRO_CONSOLE_URL` | `console.` + the API domain | console link `hiro tools` prints |
 | `HIRO_TOOL_SECRET_<NAME>` | — | a secret for `hiro tools run`; wins over `.env` |

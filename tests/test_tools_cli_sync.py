@@ -168,7 +168,7 @@ def test_console_link_prefers_the_setting_then_derives_from_the_api_host() -> No
     assert (
         console_url({"HIRO_CONSOLE_URL": "http://localhost:3001/"}, "x") == "http://localhost:3001"
     )
-    assert console_url({}, "https://api.hiro.ai") == "https://console.hiro.ai"
+    assert console_url({}, "https://api.xiakra.com") == "https://console.xiakra.com"
     assert console_url({}, "http://127.0.0.1:8001") == "https://console.hiro.ai"
     assert (
         console_link({}, "https://api.acme.test", "p1") == "https://console.acme.test/dev-space/p1"

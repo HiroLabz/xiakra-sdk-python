@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Final
 
-API_BASE_URL = "https://api.hiro.ai"
+API_BASE_URL = "https://api.xiakra.com"
 API_KEY_ENV = "HIRO_API_KEY"
 API_BASE_ENV = "HIRO_API_BASE"
 PRODUCT_ENV = "HIRO_PRODUCT"

@@ -125,6 +125,20 @@ def test_an_ordinary_turn_asks_for_nothing_so_an_older_api_still_answers() -> No
 
 
 @respx.mock
+def test_a_run_that_must_not_be_kept_says_so_on_the_body() -> None:
+    route = ok(INVOKE_URL)
+    agent().run("hi", store=False)
+    assert body_of(route)["store"] is False
+
+
+@respx.mock
+def test_an_ordinary_turn_leaves_store_to_the_api_default() -> None:
+    route = ok(INVOKE_URL)
+    agent().run("hi")
+    assert "store" not in body_of(route)
+
+
+@respx.mock
 def test_the_session_reaches_the_field_conversation_resolution_reads() -> None:
     route = ok(INVOKE_URL)
     agent().run("hi", session="sess_1")

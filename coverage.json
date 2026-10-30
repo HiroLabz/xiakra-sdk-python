@@ -360,6 +360,8 @@
     "/v1/phone-numbers/available": "Console action: buying a number spends the workspace's credits, so it is refused for an API key and an SDK backend never buys one.",
     "/v1/phone-numbers": "Console action: buying a number spends the workspace's credits, so it is refused for an API key and an SDK backend never buys one.",
     "/v1/phone-numbers/{number_id}/agent": "Console action: buying a number spends the workspace's credits, so it is refused for an API key and an SDK backend never buys one.",
-    "/v1/phone-numbers/{number_id}": "Console action: buying a number spends the workspace's credits, so it is refused for an API key and an SDK backend never buys one."
+    "/v1/phone-numbers/{number_id}": "Console action: buying a number spends the workspace's credits, so it is refused for an API key and an SDK backend never buys one.",
+    "/v1/runs/{run_id}": "Data erasure for an integrator's retention rules: one run, its trace and its content. Deliberately not one method away on a typed handle.",
+    "/v1/principals/lookup": "The read half of end-user erasure (find the principal an external id names), kept beside the destructive end-user routes."
   }
 }

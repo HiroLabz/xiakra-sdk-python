@@ -85,6 +85,15 @@ class _RunOptionsBase(TypedDict, total=False):
     """
 
     channel: Channel
+    store: bool
+    """``False`` runs the turn without keeping its content (``POST /v1/agent/invoke`` only).
+
+    No conversation or messages, no reply snippet on the run and spans without inputs or
+    outputs; the run row keeps status, timings, tokens and cost. It runs in a conversation
+    of its own, so it cannot be combined with ``conversation``, ``session``,
+    ``new_conversation`` or ``idempotency_key``, and ``stream`` refuses it (422).
+    """
+
     module: str
     schema: SchemaOption
     """The shape of ``output``: a saved schema's name, a JSON Schema ``dict``, or a Pydantic
@@ -172,6 +181,7 @@ def run_body(
             "conversation_id": options.get("conversation"),
             "session_id": options.get("session"),
             "new_conversation": options.get("new_conversation"),
+            "store": options.get("store"),
             "model": options.get("model"),
             "temperature": options.get("temperature"),
             "system_prompt": options.get("system_prompt"),

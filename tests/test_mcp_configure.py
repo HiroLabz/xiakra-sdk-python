@@ -102,8 +102,8 @@ def _spec() -> McpServerSpec:
 
 
 def test_the_url_is_the_api_base_plus_the_mcp_path():
-    assert mcp_url("https://api.hiro.ai") == "https://api.hiro.ai/v1/mcp"
-    assert mcp_url("https://api.hiro.ai/") == "https://api.hiro.ai/v1/mcp"
+    assert mcp_url("https://api.xiakra.com") == "https://api.xiakra.com/v1/mcp"
+    assert mcp_url("https://api.xiakra.com/") == "https://api.xiakra.com/v1/mcp"
 
 
 def test_a_missing_key_explains_how_to_get_one_rather_than_failing_blankly():
