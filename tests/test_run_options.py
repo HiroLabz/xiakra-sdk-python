@@ -17,7 +17,7 @@ import respx
 
 from hiro_ai.agent import Agent, AgentIdentity, AsyncAgent
 from hiro_ai.client import AsyncClient, Client
-from hiro_ai.constants import AGENT_SELECTOR_HEADER
+from hiro_ai.constants import AGENT_SELECTOR_HEADER, IDEMPOTENCY_HEADER
 from hiro_ai.http import ClientConfig
 
 AGENT_ID = "3f1a6c22-0000-4000-8000-000000000001"
@@ -129,6 +129,28 @@ def test_a_run_that_must_not_be_kept_says_so_on_the_body() -> None:
     route = ok(INVOKE_URL)
     agent().run("hi", store=False)
     assert body_of(route)["store"] is False
+
+
+@respx.mock
+def test_a_run_that_must_not_be_kept_sends_no_automatic_idempotency_key() -> None:
+    """ClickUp 14ze67xd8mh: the API refuses a key beside ``store: false`` with a 422."""
+    route = ok(INVOKE_URL)
+    agent().run("hi", store=False)
+    assert IDEMPOTENCY_HEADER.lower() not in route.calls[0].request.headers
+
+
+@respx.mock
+def test_an_ordinary_turn_still_gets_an_automatic_idempotency_key() -> None:
+    route = ok(INVOKE_URL)
+    agent().run("hi")
+    assert route.calls[0].request.headers[IDEMPOTENCY_HEADER]
+
+
+@respx.mock
+def test_a_key_the_caller_passes_with_store_false_is_still_sent_for_the_api_to_refuse() -> None:
+    route = ok(INVOKE_URL)
+    agent().run("hi", store=False, idempotency_key="mine")
+    assert route.calls[0].request.headers[IDEMPOTENCY_HEADER] == "mine"
 
 
 @respx.mock

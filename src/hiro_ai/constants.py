@@ -154,6 +154,13 @@ key as licence to replay any write would re-run — and re-bill — a resume, a 
 or a wand call the API never deduplicated.
 """
 
+STORE_FIELD = "store"
+"""The run body field that, set to ``false``, asks the API to keep nothing.
+
+The API refuses an ``Idempotency-Key`` beside it (422): its replay store would keep the
+reply, which is the one thing such a run asked not to keep.
+"""
+
 QUERY_SEPARATOR = "?"
 LIMIT_PARAM = "limit"
 OFFSET_PARAM = "offset"

@@ -35,6 +35,7 @@ from hiro_ai.constants import (
     RUNTIME_VERSION_HEADER,
     SDK_DIST_NAME,
     SDK_LANGUAGE,
+    STORE_FIELD,
     USER_AGENT_HEADER,
     USER_AGENT_PRODUCT,
 )
@@ -145,6 +146,11 @@ def is_replayable(method: str, path: str, headers: Mapping[str, str]) -> bool:
     return honours_idempotency(path) and bool(headers.get(IDEMPOTENCY_HEADER))
 
 
+def keeps_nothing(spec: RequestSpec) -> bool:
+    """Whether the body asks the API to store nothing, so a replay key would be refused."""
+    return isinstance(spec.json, Mapping) and spec.json.get(STORE_FIELD) is False
+
+
 def call_headers(
     spec: RequestSpec, config: ClientConfig, accept: str = JSON_CONTENT_TYPE
 ) -> dict[str, str]:
@@ -154,11 +160,18 @@ def call_headers(
     would make every retry a new logical request, which is exactly what the header
     exists to prevent. Only the routes that honour the header are stamped: elsewhere
     it is discarded, and pretending otherwise is what makes a write look replayable.
+    A ``store: false`` run gets no automatic key, because the API refuses one there; it
+    is then not replayed, which loses nothing since the run kept nothing. A key the
+    caller passes is still sent, so that mistake fails loudly.
     """
     headers = spec_headers(spec, config, accept)
     if spec.is_multipart:
         headers.pop(CONTENT_TYPE_HEADER, None)
-    stampable = spec.method.upper() not in IDEMPOTENT_METHODS and honours_idempotency(spec.path)
+    stampable = (
+        spec.method.upper() not in IDEMPOTENT_METHODS
+        and honours_idempotency(spec.path)
+        and not keeps_nothing(spec)
+    )
     if stampable and not headers.get(IDEMPOTENCY_HEADER):
         headers[IDEMPOTENCY_HEADER] = str(uuid.uuid4())
     return headers
