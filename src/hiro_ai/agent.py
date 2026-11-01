@@ -24,6 +24,7 @@ from hiro_ai.constants import (
 )
 from hiro_ai.http import ClientConfig, RequestSpec, agent_config, arequest, request
 from hiro_ai.output_schema import parse_output
+from hiro_ai.resources.agent_tests import AgentTests, AsyncAgentTests
 from hiro_ai.resources.base import Awaitable as _Awaitable
 from hiro_ai.resources.base import query
 from hiro_ai.run import (
@@ -108,6 +109,8 @@ class IsolatedAgent[OutputT](_Handle, AgentResources[Any], ChatControls):
     def __init__(self, identity: AgentIdentity, config: ClientConfig) -> None:
         _Handle.__init__(self, identity, config)
         AgentResources.__init__(self, identity.id, self._call)
+        self.agent_tests: AgentTests = AgentTests(self._base, self._call)
+        """Conversation tests (``.agenttest.yaml``): save, validate, run, read the verdicts."""
 
     def _call(self, spec: RequestSpec) -> Any:
         return request(spec, self._config)
@@ -276,6 +279,7 @@ class AsyncIsolatedAgent[OutputT](_Handle, AgentResources[_Awaitable], AsyncChat
     def __init__(self, identity: AgentIdentity, config: ClientConfig) -> None:
         _Handle.__init__(self, identity, config)
         AgentResources.__init__(self, identity.id, self._call)
+        self.agent_tests: AsyncAgentTests = AsyncAgentTests(self._base, self._call)
 
     def _call(self, spec: RequestSpec) -> _Awaitable:
         return arequest(spec, self._config)

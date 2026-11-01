@@ -391,3 +391,300 @@ class Manifest(TypedDict):
     livemode: bool
     agents: list[ManifestAgent]
     tools: list[ManifestTool]
+
+
+AgentTestRunStatus = Literal["queued", "running", "pass", "flaky", "fail", "error"]
+"""``domain/agent_test_status.RunStatus`` — ``queued``/``running`` until it finishes.
+
+``flaky`` counts as passing: enough trials passed to meet ``must_pass``, not all of them.
+"""
+
+AgentTestTrialStatus = Literal["pass", "fail", "error"]
+AgentTestCheckStatus = Literal["pass", "fail", "skip"]
+"""``skip`` is a check that could not be judged, such as a tool check on an external run
+whose driver could not see the agent's calls. It is never counted as a pass."""
+
+AgentTestSeverity = Literal["high", "medium", "low"]
+AgentTestCategory = Literal[
+    "loop", "limit", "unsafe_action", "wrong_tool", "made_up", "missing_info", "critic", "error"
+]
+AgentTestStrength = Literal["exact", "text", "trace", "ai"]
+"""How a check was judged; only ``ai`` checks can be overruled."""
+
+AgentTestFake = Literal["mock", "block", "error"]
+"""``domain/agent_test_fakes.FakeKind`` — how a test answered a tool call instead of running it."""
+
+AgentTestDriver = Literal["hosted", "external"]
+AgentTestPublishState = Literal["passed", "failed", "running", "not_run", "outdated"]
+
+
+class AgentTestIssue(TypedDict):
+    """``schemas/agent_test.AgentTestIssue`` — one problem with a test's source."""
+
+    path: str
+    """Where the problem is, such as ``steps[2].check.used``; ``$`` is the whole test."""
+    message: str
+    line: int | None
+
+
+class AgentTestValidation(TypedDict):
+    """``schemas/agent_test.AgentTestValidation`` — validity, every problem, and the spec."""
+
+    valid: bool
+    errors: list[AgentTestIssue]
+    spec: JsonObject | None
+
+
+class AgentTestRun(TypedDict):
+    """``schemas/agent_test.AgentTestRunOut`` — one run, without its trials' details."""
+
+    id: str
+    test_id: str
+    status: AgentTestRunStatus
+    total: int
+    passed: int
+    must_pass: int
+    cost_usd: float
+    tokens: int
+    duration_ms: int | None
+    error: str | None
+    created_at: str
+    finished_at: str | None
+    trial_statuses: list[AgentTestTrialStatus]
+    driver: AgentTestDriver
+    draft_hash: str | None
+    """The content hash of the agent draft this run tested."""
+
+
+class AgentTest(TypedDict):
+    """``schemas/agent_test.AgentTestOut`` — a saved test with its newest run.
+
+    ``name`` is the source's ``test:`` line, which is what ``hiro test run`` matches on.
+    """
+
+    id: str
+    agent_id: str
+    name: str
+    tags: list[str]
+    source: str
+    spec: JsonObject
+    last_run: AgentTestRun | None
+    created_at: str
+    updated_at: str
+
+
+class AgentTestTurn(TypedDict):
+    """One message of a trial's conversation; ``chat`` counts ``new_chat`` restarts."""
+
+    role: Literal["user", "agent", "customer_sim"]
+    text: str
+    chat: int
+
+
+class AgentTestStep(TypedDict):
+    """One tool call the agent made during a trial; ``turn`` indexes ``turns``."""
+
+    turn: int
+    tool: str
+    args: JsonObject | None
+    result_excerpt: str | None
+    faked: AgentTestFake | None
+
+
+class AgentTestCheckResult(TypedDict):
+    """One check of a trial and its verdict; ``step`` indexes the test's ``steps``."""
+
+    step: int
+    kind: str
+    expected: Any
+    status: AgentTestCheckStatus
+    reason: str
+    strength: AgentTestStrength
+    overruled: bool
+    """A person overruled the AI reviewer's fail, so this check counts as a pass."""
+
+
+class AgentTestFinding(TypedDict):
+    """One thing to fix that a trial turned up."""
+
+    severity: AgentTestSeverity
+    category: AgentTestCategory
+    title: str
+    detail: str
+
+
+class AgentTestTrial(TypedDict):
+    """One trial of a run: the conversation, its tool calls, checks and findings."""
+
+    n: int
+    status: AgentTestTrialStatus
+    duration_ms: int
+    tokens: int
+    cost_usd: float
+    error: str | None
+    turns: list[AgentTestTurn]
+    steps: list[AgentTestStep]
+    checks: list[AgentTestCheckResult]
+    findings: list[AgentTestFinding]
+
+
+class AgentTestRunDetail(AgentTestRun):
+    """``schemas/agent_test.AgentTestRunDetail`` — a run with every trial in full."""
+
+    test_name: str
+    trials: list[AgentTestTrial]
+
+
+class AgentTestRunAll(TypedDict):
+    """``schemas/agent_test.AgentTestRunAllOut`` — the runs a "Run all tests" started."""
+
+    runs: list[AgentTestRun]
+
+
+class AgentTestMessage(TypedDict):
+    """One message of a chat, in the shape chat-completion APIs take."""
+
+    role: Literal["user", "assistant"]
+    content: str
+
+
+class AgentTestNextTurn(TypedDict):
+    """``schemas/agent_test.AgentTestNextTurn`` — what to send the outside agent next.
+
+    ``messages`` is the whole current chat ending with ``message``, for an agent that keeps
+    no history; ``conversation_id`` is stable for the chat, for one that does. The answer
+    echoes ``trial``, ``attempt`` and ``turn``.
+    """
+
+    trial: int
+    attempt: int
+    chat: int
+    turn: int
+    message: str
+    messages: list[AgentTestMessage]
+    conversation_id: str
+
+
+class AgentTestExternalRun(TypedDict):
+    """``schemas/agent_test.AgentTestExternalRun`` — ``next`` is ``None`` once it ended."""
+
+    run: AgentTestRun
+    next: AgentTestNextTurn | None
+
+
+class AgentTestToolCall(TypedDict):
+    """A tool call the outside agent made, as its driver saw it."""
+
+    name: str
+    arguments: NotRequired[JsonObject | None]
+
+
+class AgentTestReply(TypedDict, total=False):
+    """What the outside agent answered to one turn; every key may be left out.
+
+    Leave ``tool_calls`` out (or ``None``) when the agent's calls were not visible: the
+    test's tool checks are then skipped, never passed. Send ``error`` instead of ``reply``
+    when the agent could not answer.
+    """
+
+    reply: str | None
+    error: str | None
+    tool_calls: list[AgentTestToolCall] | None
+    tokens: int
+    cost_usd: float
+
+
+class AgentTestTurnAnswer(AgentTestReply):
+    """``schemas/agent_test.AgentTestTurnIn`` — a reply addressed to the turn it answers.
+
+    A reply for any other turn (a retried or stale post) is a 409
+    ``agent_test_turn_mismatch`` and records nothing.
+    """
+
+    trial: int
+    attempt: int
+    turn: int
+
+
+class AgentTestPublishItem(TypedDict):
+    """One must-pass-before-publish test and where it stands for the current draft."""
+
+    test_id: str
+    name: str
+    state: AgentTestPublishState
+    last_run: AgentTestRun | None
+
+
+class AgentTestPublishCheck(TypedDict):
+    """``schemas/agent_test_quality.AgentTestPublishCheck`` — the "Before you publish" list.
+
+    ``blocked`` (a must-pass test ran on this draft and failed) is the only state that stops
+    a publish; an unrun or ``outdated`` test only warns.
+    """
+
+    required: bool
+    ready: bool
+    blocked: bool
+    tests: list[AgentTestPublishItem]
+
+
+class AgentTestTool(TypedDict):
+    """A tool a test can name; ``changes_things`` tools are held, not run, in a test run."""
+
+    name: str
+    title: str
+    description: str
+    changes_things: bool
+
+
+class AgentTestDraft(TypedDict):
+    """One drafted test: a valid YAML ``source``, its spec, why, and what a good reply does."""
+
+    source: str
+    spec: JsonObject
+    why: str
+    good: str
+
+
+class AgentTestDrafts(TypedDict):
+    """``schemas/agent_test_quality.AgentTestDrafts`` — ``ai_used`` is false without a model."""
+
+    drafts: list[AgentTestDraft]
+    ai_used: bool
+
+
+class AgentTestReviewer(TypedDict):
+    """How many AI checks of the agent's recent runs reached a verdict, and were overruled."""
+
+    ai_checks: int
+    overruled: int
+
+
+AgentTestDescribeDraft = TypedDict(
+    "AgentTestDescribeDraft", {"from": Literal["describe"], "text": str}
+)
+"""Draft tests from what the agent should do. Needs a model (422 ``agent_test_needs_model``)."""
+
+AgentTestConversationDraft = TypedDict(
+    "AgentTestConversationDraft", {"from": Literal["conversation"], "conversation_id": str}
+)
+"""Draft a test that replays one of the agent's real chats."""
+
+AgentTestSuggestDraft = TypedDict("AgentTestSuggestDraft", {"from": Literal["suggest"]})
+"""Suggest tests for the agent as it is set up."""
+
+AgentTestDraftRequest = AgentTestDescribeDraft | AgentTestConversationDraft | AgentTestSuggestDraft
+"""``schemas/agent_test_quality.AgentTestDraftRequest`` — told apart by ``from``, a Python
+keyword, which is why these three are declared in the functional form."""
+
+
+class AgentTestOverrule(TypedDict):
+    """``schemas/agent_test_quality.AgentTestOverrule`` — one AI check of a run.
+
+    ``right: True`` counts the failed check as a pass; ``False`` restores the reviewer's
+    verdict. ``trial`` is the trial's ``n``; ``check`` indexes that trial's ``checks``.
+    """
+
+    trial: int
+    check: int
+    right: bool

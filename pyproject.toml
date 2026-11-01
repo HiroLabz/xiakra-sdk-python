@@ -1,7 +1,7 @@
 [project]
 name = "hiro-ai"
 version = "0.1.0"
-description = "Typed client for the Hiro AI platform, with a generator for your workspace's agents."
+description = "Typed client for the Xiakra platform, with a generator for your workspace's agents."
 readme = "README.md"
 requires-python = ">=3.12"
 license = "Apache-2.0"
@@ -16,9 +16,9 @@ observe = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/hiro-ai/hiro-ai"
-Repository = "https://github.com/hiro-ai/hiro-ai"
-Issues = "https://github.com/hiro-ai/hiro-ai/issues"
+Homepage = "https://github.com/HiroLabz/hiro-ai-sdk-python"
+Repository = "https://github.com/HiroLabz/hiro-ai-sdk-python"
+Issues = "https://github.com/HiroLabz/hiro-ai-sdk-python/issues"
 
 [project.scripts]
 hiro = "hiro_ai.cli:main"

@@ -28,8 +28,24 @@ distributions owning one package silently overwrite each other.
 
 ## Building agents from your coding agent
 
-One command registers this workspace's MCP server with whichever coding agents you have
-installed, so you can build Hiro agents from inside the tool you are already in:
+Connect your coding tool from the console: open **Dev space › Connect a coding tool**, pick
+your tool and copy its command. For Claude Code that is:
+
+```bash
+claude mcp add --transport http hiro https://api.xiakra.com/v1/mcp
+```
+
+Then run `/mcp` in Claude Code, choose `hiro` and choose *Authenticate*. Your browser opens a
+Hiro approval page where you pick the workspace, what the tool may do, Test or Live data and
+how long access lasts. There is no API key to paste, and you can change or remove the
+connection at any time on the same page. Cursor, VS Code, Codex, Windsurf and Claude.ai have
+their own tab there.
+
+### With an API key (CI and scripts)
+
+Where there is no browser to sign in with, register the server with an API key instead. One
+command registers this workspace's MCP server with whichever coding agents you have
+installed:
 
 ```bash
 export HIRO_API_KEY=hiro_sk_...     # scopes: mcp:control:read mcp:control:write devspace:write
@@ -219,7 +235,8 @@ pushes first, then runs the project in the sandbox with the secrets set in the c
 
 ### 6. Edit it from Claude Code
 
-`hiro mcp configure` (above) also gives Claude Code the Dev space tools:
+A coding tool connected from the console with *Edit Dev space tools and run their tests*
+allowed, or registered with `hiro mcp configure` (above), gets the Dev space tools:
 `hiro_devspace_list_projects`, `hiro_devspace_list_files`, `hiro_devspace_read_file`,
 `hiro_devspace_write_file`, `hiro_devspace_delete_file`, `hiro_devspace_create_project`
 and `hiro_devspace_run_test`. Ask it to *"add a `forecast_days` argument to the weather
@@ -266,6 +283,36 @@ hiro test validate tests/ --agent <agent-id>
 - A file's `test:` name is its identity: running again updates that test instead of adding one.
 - `--junit FILE` and `--ctrf FILE` write reports for CI. Exit code 0 when every test passed
   (flaky counts as passing), 1 when one failed, 2 for a usage or file problem.
+
+### From code: `agent.agent_tests`
+
+The same routes the CLI uses, with typed results (`AgentTest`, `AgentTestRunDetail`, ...).
+Saving, running, drafting and overruling need an API key with `manage_agents`.
+
+```python
+tests = client.agent(agent_id).agent_tests
+
+check = tests.validate(source)                    # {"valid", "errors", "spec"}; saves nothing
+test = tests.create(source)                       # or tests.update(test_id, source)
+run = tests.run(test["id"], trials=1)             # 202, "queued": poll for the verdict
+detail = tests.get_run(run["id"])                 # trials, conversations, checks, findings
+tests.runs(test["id"], limit=5)                   # newest first
+tests.run_all(tag="smoke")
+
+# An agent that runs outside Hiro: Hiro hands you each turn and does the judging.
+def answer(turn):
+    reply = my_agent.chat(turn["messages"])       # the whole chat so far
+    return {"reply": reply, "tool_calls": None}   # None: tool checks are skipped, not passed
+
+detail = tests.run_external(test["id"], answer)
+
+tests.draft({"from": "describe", "text": "Books a table and confirms the time"})
+tests.draft({"from": "suggest"})                  # or {"from": "conversation", ...}
+tests.publish_check()                             # must-pass tests vs the current draft
+tests.overrule(run["id"], {"trial": 1, "check": 0, "right": True})  # an AI check was wrong
+```
+
+`AsyncClient` has the same methods, awaitable; its `run_external` takes an `async` answer.
 
 ## Agent spec: export, import, validate
 
@@ -691,7 +738,7 @@ client.agents.bulk("pause", team_id=team_id)                # or agent_ids=[...]
 ## Coverage
 
 Which API operations this SDK reaches, and which are deliberately raw-only:
-[`docs/sdk-preview/COVERAGE.md`](https://github.com/hiro-ai/hiro-ai/blob/main/docs/sdk-preview/COVERAGE.md). It is generated
+[`docs/sdk-preview/COVERAGE.md`](https://github.com/HiroLabz/hiro-ai-api/blob/staging/docs/sdk-preview/COVERAGE.md). It is generated
 from a recording transport driven by the real client, so an operation counts as covered
 only if code actually reached it.
 

@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import posixpath
 from collections.abc import Mapping
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, cast
 
 from hiro_ai.agents_cli.codes import EXIT_FAILED, EXIT_OK, EXIT_USAGE
 from hiro_ai.base_url import MISSING_BASE_MESSAGE, configured_base_url
@@ -37,6 +37,7 @@ from hiro_ai.test_cli.drivers import Driver, build_driver
 from hiro_ai.test_cli.protocol import TestIo
 from hiro_ai.test_cli.report import Outcome, console_lines, ctrf_json, junit_xml
 from hiro_ai.tools_cli.output import console_url, error_lines
+from hiro_ai.types import AgentTestNextTurn, AgentTestReply
 
 AGENT_ENV = "HIRO_AGENT_ID"
 SUFFIXES = (".agenttest.yaml", ".agenttest.yml")
@@ -88,28 +89,26 @@ def test_files(paths: list[str], io: TestIo) -> list[str]:
 
 
 class _Session:
-    """One command's API calls for one agent."""
+    """One command's API calls for one agent, through the typed ``agent_tests`` group."""
 
     def __init__(self, client: Client, agent: str) -> None:
         self.client = client
-        self.base = f"/v1/agents/{agent}"
+        self.tests = client.agent(agent).agent_tests
 
     def validate(self, source: str) -> Mapping[str, Any]:
-        return dict(self.client.raw.post(f"{self.base}/agent-tests:validate", {"source": source}))
+        return self.tests.validate(source)
 
     def tests_by_name(self) -> dict[str, str]:
-        listed = self.client.raw.get(f"{self.base}/agent-tests")
-        return {str(test["name"]): str(test["id"]) for test in listed}
+        return {str(test["name"]): str(test["id"]) for test in self.tests.list()}
 
     def save(self, existing: str | None, source: str) -> str:
         if existing is None:
-            created = self.client.raw.post(f"{self.base}/agent-tests", {"source": source})
-            return str(created["id"])
-        self.client.raw.put(f"{self.base}/agent-tests/{existing}", {"source": source})
+            return str(self.tests.create(source)["id"])
+        self.tests.update(existing, source)
         return existing
 
     def run_detail(self, run_id: str) -> Mapping[str, Any]:
-        return dict(self.client.raw.get(f"{self.base}/agent-test-runs/{run_id}"))
+        return self.tests.get_run(run_id)
 
 
 class _TestFile(NamedTuple):
@@ -138,7 +137,7 @@ def _validated(session: _Session, files: list[str], io: TestIo) -> list[_TestFil
 
 
 def _hosted(session: _Session, test_id: str, args: TestArgs, io: TestIo) -> Mapping[str, Any]:
-    started = session.client.raw.post(f"{session.base}/agent-tests/{test_id}/runs")
+    started = session.tests.run(test_id)
     limit = args.seconds("--timeout", DEFAULT_TIMEOUT_S)
     deadline = io.now() + limit
     detail = session.run_detail(str(started["id"]))
@@ -151,14 +150,13 @@ def _hosted(session: _Session, test_id: str, args: TestArgs, io: TestIo) -> Mapp
 
 
 def _external(session: _Session, test_id: str, driver: Driver) -> Mapping[str, Any]:
-    response = session.client.raw.post(f"{session.base}/agent-tests/{test_id}/runs:external")
-    run_id = str(response["run"]["id"])
-    while response.get("next") is not None:
-        turn = response["next"]
-        answer = driver.answer(turn, run_id)
-        body = {"trial": turn["trial"], "attempt": turn["attempt"], "turn": turn["turn"], **answer}
-        response = session.client.raw.post(f"{session.base}/agent-test-runs/{run_id}/turns", body)
-    return session.run_detail(run_id)
+    started = session.tests.start_external_run(test_id)
+    run_id = str(started["run"]["id"])
+
+    def answer(turn: AgentTestNextTurn) -> AgentTestReply:
+        return cast(AgentTestReply, driver.answer(turn, run_id))
+
+    return session.tests.play_external_run(started, answer)
 
 
 def _run_one(
