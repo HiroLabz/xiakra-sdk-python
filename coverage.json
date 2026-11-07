@@ -254,6 +254,9 @@
   "rawOnly": {
     "/v1/agents/{agent_id}/email": "Agent email sender settings are edited in the console; the SDK has no use for them yet.",
     "/v1/agents/{agent_id}/transfer-ownership": "Ownership transfer is a console action audited per user; the SDK has no use for it yet.",
+    "/v1/agents/{agent_id}/workflow-proposals": "Workflow proposals are reviewed by a person in the console (GAP-26); the SDK has no use for them yet.",
+    "/v1/agents/{agent_id}/workflow-proposals/{proposal_id}/approve": "Workflow proposals are reviewed by a person in the console (GAP-26); the SDK has no use for them yet.",
+    "/v1/agents/{agent_id}/workflow-proposals/{proposal_id}/reject": "Workflow proposals are reviewed by a person in the console (GAP-26); the SDK has no use for them yet.",
     "/v1/agents/{agent_id}/observe/status": "Read by hiro-wizard and the hiro_observe_status MCP tool through the raw client; a typed facade arrives with the TypeScript observe module.",
     "/v1/admin/prompts": "Tenant-wide prompt registry owned by the console; the agent-scoped prompts namespace covers the SDK's case.",
     "/v1/admin/prompts/{name}": "Tenant-wide prompt registry owned by the console; the agent-scoped prompts namespace covers the SDK's case.",
