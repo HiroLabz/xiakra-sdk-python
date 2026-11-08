@@ -254,6 +254,8 @@
   "rawOnly": {
     "/v1/agents/{agent_id}/email": "Agent email sender settings are edited in the console; the SDK has no use for them yet.",
     "/v1/agents/{agent_id}/transfer-ownership": "Ownership transfer is a console action audited per user; the SDK has no use for it yet.",
+    "/v1/workspace-templates/deploy-channels": "Console deploy picker (GAP-13): lists which channels the signed-in workspace can deploy a template to.",
+    "/v1/workspace-templates/{template_id}/deploy": "Console one-click deploy (GAP-13); the SDK already covers install, publish, keys and the share link separately.",
     "/v1/agents/{agent_id}/workflow-proposals": "Workflow proposals are reviewed by a person in the console (GAP-26); the SDK has no use for them yet.",
     "/v1/agents/{agent_id}/workflow-proposals/{proposal_id}/approve": "Workflow proposals are reviewed by a person in the console (GAP-26); the SDK has no use for them yet.",
     "/v1/agents/{agent_id}/workflow-proposals/{proposal_id}/reject": "Workflow proposals are reviewed by a person in the console (GAP-26); the SDK has no use for them yet.",
