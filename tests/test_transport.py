@@ -15,10 +15,10 @@ from hiro_ai.constants import (
     IDEMPOTENCY_HEADER,
     INVOKE_PATH,
     PACKAGE_VERSION_HEADER,
-    RESUME_PATH,
     TRANSPORT_ERROR_CODE,
     USER_AGENT_HEADER,
     USER_AGENT_PRODUCT,
+    WAND_PATH,
 )
 from hiro_ai.errors import HiroError
 from hiro_ai.headers import sdk_version
@@ -168,7 +168,7 @@ async def test_the_async_path_retries_a_transport_error_the_same_way() -> None:
 
 
 @respx.mock
-@pytest.mark.parametrize("path", [RESUME_PATH, ROWS_PATH])
+@pytest.mark.parametrize("path", [WAND_PATH, ROWS_PATH])
 def test_a_transport_error_never_replays_a_write_the_api_cannot_deduplicate(path: str) -> None:
     """C1 again, one layer down: a reset says nothing about whether the run already billed."""
     route = respx.post(f"{BASE_URL}{path}").mock(side_effect=[httpx.ConnectError("reset"), ok()])
@@ -182,11 +182,11 @@ def test_a_transport_error_never_replays_a_write_the_api_cannot_deduplicate(path
 
 @respx.mock
 async def test_the_async_path_also_refuses_to_replay_a_lost_write() -> None:
-    route = respx.post(f"{BASE_URL}{RESUME_PATH}").mock(
+    route = respx.post(f"{BASE_URL}{WAND_PATH}").mock(
         side_effect=[httpx.ConnectError("reset"), ok()]
     )
     with pytest.raises(HiroError):
-        await arequest(RequestSpec(RESUME_PATH, method="POST", json={}), config())
+        await arequest(RequestSpec(WAND_PATH, method="POST", json={}), config())
     assert route.call_count == 1
 
 

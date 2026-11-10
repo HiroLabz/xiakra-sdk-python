@@ -9,6 +9,7 @@ run while staying connected. A stopped stream still finishes normally: its last
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from types import TracebackType
 from typing import Any, cast
 
@@ -70,9 +71,15 @@ class _Tracker:
 class AgentStream(_Tracker):
     """One streamed turn: an iterator of :class:`StreamEvent` that can be stopped."""
 
-    def __init__(self, path: str, body: Any, config: ClientConfig) -> None:
+    def __init__(
+        self,
+        path: str,
+        body: Any,
+        config: ClientConfig,
+        headers: Mapping[str, str] | None = None,
+    ) -> None:
         super().__init__()
-        self._events = stream_events(path, body, config)
+        self._events = stream_events(path, body, config, headers)
         self._config = config
 
     def __iter__(self) -> AgentStream:
@@ -108,9 +115,15 @@ class AgentStream(_Tracker):
 class AsyncAgentStream(_Tracker):
     """The awaitable twin of :class:`AgentStream`, read with ``async for``."""
 
-    def __init__(self, path: str, body: Any, config: ClientConfig) -> None:
+    def __init__(
+        self,
+        path: str,
+        body: Any,
+        config: ClientConfig,
+        headers: Mapping[str, str] | None = None,
+    ) -> None:
         super().__init__()
-        self._events = astream_events(path, body, config)
+        self._events = astream_events(path, body, config, headers)
         self._config = config
 
     def __aiter__(self) -> AsyncAgentStream:

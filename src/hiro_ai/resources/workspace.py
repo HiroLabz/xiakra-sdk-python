@@ -327,7 +327,7 @@ class Documents[R](Namespace[R]):
         mime_type: str | None = None,
         instructions: str | None = None,
     ) -> R:
-        """Multipart, and one of the two routes that deduplicate on ``Idempotency-Key``."""
+        """Multipart; the SDK stamps an ``Idempotency-Key`` so a retry replays the result."""
         files, fields = extract_parts(
             file, schema, filename=filename, mime_type=mime_type, instructions=instructions
         )

@@ -9,7 +9,7 @@ boundaries — a JSON payload cut in half is the most common way a naive reader 
 from __future__ import annotations
 
 import json
-from collections.abc import AsyncGenerator, Generator
+from collections.abc import AsyncGenerator, Generator, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -38,7 +38,8 @@ class StreamEvent:
     """One named SSE frame from ``domain/stream.StreamFrame``.
 
     ``event`` is one of ``status``, ``token``, ``thinking``, ``tool``, ``needs_input``,
-    ``result``, ``error`` or ``done``; ``data`` is that frame's JSON payload.
+    ``result``, ``error`` or ``done``, or ``reasoning`` / ``suggestions`` for the callers
+    that get them; ``data`` is that frame's JSON payload.
     """
 
     event: str
@@ -101,8 +102,10 @@ class SseDecoder:
         return _drain(remainder) if remainder.strip() else []
 
 
-def _stream_spec(path: str, body: Any, config: ClientConfig) -> tuple[str, dict[str, str]]:
-    spec = RequestSpec(path, method=HTTP_POST, json=body)
+def _stream_spec(
+    path: str, body: Any, config: ClientConfig, headers: Mapping[str, str] | None
+) -> tuple[str, dict[str, str]]:
+    spec = RequestSpec(path, method=HTTP_POST, json=body, headers=headers)
     return request_url(config, path), spec_headers(spec, config, accept=SSE_CONTENT_TYPE)
 
 
@@ -114,13 +117,17 @@ def _pre_stream_error(response: httpx.Response, text: str) -> HiroError:
     return error_from_response(response.status_code, parsed, response.headers)
 
 
-def stream_events(path: str, body: Any, config: ClientConfig) -> Generator[StreamEvent, None, None]:
+def stream_events(
+    path: str, body: Any, config: ClientConfig, headers: Mapping[str, str] | None = None
+) -> Generator[StreamEvent, None, None]:
     """Post a run and yield its frames as they arrive.
 
     Streams over the same pooled connection as every other call, so a long run does not
-    open a socket the client cannot later close.
+    open a socket the client cannot later close. ``headers`` are sent as given (the
+    caller's ``Idempotency-Key``); a stream is one attempt and is never retried or
+    stamped with a key of its own.
     """
-    url, headers = _stream_spec(path, body, config)
+    url, headers = _stream_spec(path, body, config, headers)
     decoder = SseDecoder()
     client = config.pool.client(config.timeout_s)
     with client.stream(HTTP_POST, url, json=body, headers=headers) as response:
@@ -132,10 +139,10 @@ def stream_events(path: str, body: Any, config: ClientConfig) -> Generator[Strea
 
 
 async def astream_events(
-    path: str, body: Any, config: ClientConfig
+    path: str, body: Any, config: ClientConfig, headers: Mapping[str, str] | None = None
 ) -> AsyncGenerator[StreamEvent, None]:
     """The awaitable twin of :func:`stream_events`."""
-    url, headers = _stream_spec(path, body, config)
+    url, headers = _stream_spec(path, body, config, headers)
     decoder = SseDecoder()
     client = config.pool.async_client(config.timeout_s)
     async with client.stream(HTTP_POST, url, json=body, headers=headers) as response:

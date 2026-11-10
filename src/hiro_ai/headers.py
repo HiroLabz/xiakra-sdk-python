@@ -1,9 +1,10 @@
 """The headers a request carries, and the rule that decides if it may be replayed.
 
 Retrying is only safe when re-sending cannot duplicate a side effect: a GET, or a write
-to one of the two routes that actually deduplicate on ``Idempotency-Key``. Retrying a
-bare ``POST /v1/agent/resume`` would run — and bill — the agent twice, so a write
-outside that allowlist is never replayed, whatever failed.
+to one of the routes that replay a stored result for a repeated ``Idempotency-Key``
+(invoke, resume, extract and workflow execute). Retrying a bare write to any other
+route would run — and bill — it twice, so a write outside that allowlist is never
+replayed, whatever failed.
 """
 
 from __future__ import annotations
@@ -38,6 +39,7 @@ from hiro_ai.constants import (
     STORE_FIELD,
     USER_AGENT_HEADER,
     USER_AGENT_PRODUCT,
+    WORKFLOW_EXECUTE_PATTERN,
 )
 
 _CANONICAL_HEADERS = {
@@ -135,8 +137,9 @@ def route_of(path: str) -> str:
 
 
 def honours_idempotency(path: str) -> bool:
-    """Whether the API deduplicates writes to this route on ``Idempotency-Key``."""
-    return route_of(path) in IDEMPOTENT_PATHS
+    """Whether the SDK may stamp and replay writes to this route on ``Idempotency-Key``."""
+    route = route_of(path)
+    return route in IDEMPOTENT_PATHS or WORKFLOW_EXECUTE_PATTERN.match(route) is not None
 
 
 def is_replayable(method: str, path: str, headers: Mapping[str, str]) -> bool:

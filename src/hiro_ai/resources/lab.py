@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from hiro_ai.constants import HTTP_POST, LIMIT_PARAM
+from hiro_ai.constants import HTTP_POST, IDEMPOTENCY_HEADER, LIMIT_PARAM
 from hiro_ai.http import RequestSpec
 from hiro_ai.resources.base import Call, Namespace, page, query, segment
 from hiro_ai.types import JsonObject
@@ -205,8 +205,20 @@ class Workflow[R](Namespace[R]):
         """What one run of the canvas is expected to cost. An estimate, not a quote."""
         return self._get("/estimate")
 
-    def execute(self, request: JsonObject | None = None) -> R:
-        return self._post("/execute", request or {})
+    def execute(
+        self, request: JsonObject | None = None, *, idempotency_key: str | None = None
+    ) -> R:
+        """Run the published canvas. Retried safely: the API replays a repeated key.
+
+        Pass ``idempotency_key`` to choose the key yourself (the SDK stamps one when you
+        do not). A request with ``"store": false`` refuses a key (422), so none is added.
+        """
+        headers = None if idempotency_key is None else {IDEMPOTENCY_HEADER: idempotency_key}
+        return self._call(
+            RequestSpec(
+                f"{self._base}/execute", method=HTTP_POST, json=request or {}, headers=headers
+            )
+        )
 
     def executions(self, *, limit: int | None = None, offset: int | None = None) -> R:
         return self._get(f"/executions{page(limit, offset)}")

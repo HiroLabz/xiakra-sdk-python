@@ -32,6 +32,7 @@ from hiro_ai.run import (
     IsolatedRunOptions,
     ResumeTarget,
     RunOptions,
+    idempotency_headers,
     resume_body,
     run_body,
     run_schema,
@@ -127,7 +128,7 @@ class IsolatedAgent[OutputT](_Handle, AgentResources[Any], ChatControls):
 
     def _stream(self, message: str, options: RunOptions) -> AgentStream:
         body = run_body(self.identity, self._config, message, options)
-        return AgentStream(STREAM_PATH, body, self._config)
+        return AgentStream(STREAM_PATH, body, self._config, idempotency_headers(options))
 
     def ask(self, message: str, **options: Unpack[IsolatedRunOptions]) -> OutputT | None:
         """Run a turn and return only the structured output, parsed per ``schema=``.
@@ -296,7 +297,7 @@ class AsyncIsolatedAgent[OutputT](_Handle, AgentResources[_Awaitable], AsyncChat
 
     def _stream(self, message: str, options: RunOptions) -> AsyncAgentStream:
         body = run_body(self.identity, self._config, message, options)
-        return AsyncAgentStream(STREAM_PATH, body, self._config)
+        return AsyncAgentStream(STREAM_PATH, body, self._config, idempotency_headers(options))
 
     async def ask(self, message: str, **options: Unpack[IsolatedRunOptions]) -> OutputT | None:
         """Run a turn and return only the structured output; ``None`` on a paused run."""

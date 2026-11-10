@@ -217,11 +217,15 @@ def resume_body(
     )
 
 
+def idempotency_headers(options: RunOptions) -> dict[str, str] | None:
+    """``Idempotency-Key`` when the caller supplied one, else nothing."""
+    key = options.get("idempotency_key")
+    return None if key is None else {IDEMPOTENCY_HEADER: key}
+
+
 def run_spec(path: str, body: JsonObject, options: RunOptions) -> RequestSpec:
     """A run request, carrying ``Idempotency-Key`` when the caller supplied one."""
-    key = options.get("idempotency_key")
-    headers = None if key is None else {IDEMPOTENCY_HEADER: key}
-    return RequestSpec(path, method=HTTP_POST, json=body, headers=headers)
+    return RequestSpec(path, method=HTTP_POST, json=body, headers=idempotency_headers(options))
 
 
 def wand_spec(field: str, prompt: str, context: JsonObject | None) -> RequestSpec:

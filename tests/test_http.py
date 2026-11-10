@@ -8,7 +8,7 @@ import httpx
 import pytest
 import respx
 
-from hiro_ai.constants import IDEMPOTENCY_HEADER, INVOKE_PATH, RESUME_PATH, WAND_PATH
+from hiro_ai.constants import IDEMPOTENCY_HEADER, INVOKE_PATH, STREAM_PATH, WAND_PATH
 from hiro_ai.errors import (
     AuthError,
     HiroError,
@@ -97,9 +97,9 @@ def test_a_write_with_no_idempotency_key_is_not_replayable() -> None:
     assert is_replayable("get", ROWS_PATH, {}) is True
 
 
-@pytest.mark.parametrize("path", [RESUME_PATH, ROWS_PATH, WAND_PATH])
+@pytest.mark.parametrize("path", [ROWS_PATH, WAND_PATH, STREAM_PATH])
 def test_a_keyed_write_the_api_does_not_deduplicate_is_still_not_replayable(path: str) -> None:
-    """C1: only ``/agent/invoke`` and ``/documents/extract`` read the header at all."""
+    """C1: a write outside the replaying routes is never replayed, key or no key."""
     assert is_replayable("POST", path, {IDEMPOTENCY_HEADER: "key_1"}) is False
 
 
@@ -109,9 +109,9 @@ def test_the_allowlist_is_keyed_on_the_route_not_the_query_string() -> None:
 
 
 @respx.mock
-@pytest.mark.parametrize("path", [RESUME_PATH, ROWS_PATH, WAND_PATH])
+@pytest.mark.parametrize("path", [ROWS_PATH, WAND_PATH])
 def test_a_transient_failure_never_re_runs_a_write_the_api_cannot_deduplicate(path: str) -> None:
-    """A 503 then a 200 on ``/resume`` used to bill the HITL turn twice."""
+    """A 503 then a 200 on a write the API never deduplicated would run it twice."""
     route = respx.post(f"https://api.test{path}").mock(
         side_effect=[httpx.Response(503), httpx.Response(200, json={"ok": True})]
     )
@@ -122,10 +122,10 @@ def test_a_transient_failure_never_re_runs_a_write_the_api_cannot_deduplicate(pa
 
 @respx.mock
 def test_a_write_the_api_discards_the_key_on_is_not_stamped_with_one() -> None:
-    route = respx.post(f"https://api.test{RESUME_PATH}").mock(
+    route = respx.post(f"https://api.test{WAND_PATH}").mock(
         return_value=httpx.Response(200, json={"ok": True})
     )
-    request(RequestSpec(RESUME_PATH, method="POST", json={}), CONFIG)
+    request(RequestSpec(WAND_PATH, method="POST", json={}), CONFIG)
     assert IDEMPOTENCY_HEADER.lower() not in route.calls[0].request.headers
 
 

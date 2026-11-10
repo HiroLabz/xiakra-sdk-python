@@ -482,6 +482,38 @@ server's `Retry-After` when it sends one. Connection resets are retried too — 
 on a write the API does not deduplicate, because a lost response is not proof the run
 did not already happen.
 
+### Idempotency keys
+
+The API replays the stored result when it sees the same `Idempotency-Key` twice (and
+answers 409 while the first request is still running). The SDK sends the header on every
+route that reads it:
+
+| Route | SDK call | Key added for you, and retried | Your own `idempotency_key=` |
+| --- | --- | --- | --- |
+| `POST /v1/agent/invoke` | `run()`, `ask()` | yes | yes |
+| `POST /v1/agent/resume` | `resume()` | yes | yes |
+| `POST /v1/agents/{id}/workflow/execute` | `agent.workflow.execute()` | yes | yes |
+| `POST /v1/documents/extract` | `agent.knowledge.extract()` | yes | no |
+| `POST /v1/agent/stream` | `stream()` | no | yes |
+| `POST /v1/chat/completions` | none (use an OpenAI client) | no | no |
+
+On the first four the SDK makes up a key once per call and re-sends the same one on every
+retry, so a lost response cannot run or bill twice. A stream is a single attempt and is
+never retried: pass your own `idempotency_key=` and, if you repeat the call, the API
+streams back only the stored `status`, `result` and `done` frames (no `token` frames), or
+answers 409 while the first is still running.
+
+```python
+agent.resume(target, "yes", idempotency_key="order-4471-approve")
+agent.workflow.execute({"message": "go"}, idempotency_key="nightly-2026-11-10")
+for frame in agent.stream("hi", user="u_1", idempotency_key="turn-9"):
+    ...
+```
+
+A run with `store=False` cannot carry a key (the API answers 422): the SDK adds none and
+therefore never retries it, but a key you pass yourself is still sent so the mistake is
+loud.
+
 `client.isolated_agent(id)` is the same handle for an agent that partitions data per end
 user: it refuses a run that arrives without a `user` rather than writing to the wrong
 partition.
@@ -496,7 +528,12 @@ client.raw.post("/v1/agents", {"name": "Refund Bot"})
 ## Streaming
 
 `stream()` yields the API's own named SSE frames — `status`, `token`, `thinking`,
-`tool`, `needs_input`, `result`, `error`, `done` — each carrying that frame's payload.
+`tool`, `needs_input`, `result`, `error`, `done`, plus `reasoning` (signed-in console
+sessions only) and `suggestions` (after `result`, sometimes) — each carrying that frame's
+payload. A stream starts with `status` and always ends with `done`; ignore a frame name
+you do not know, because new ones may be added. The `result` frame holds the same
+envelope `run()` returns, and a failure mid-stream arrives as an `error` frame
+(`code`, `message`) rather than an exception. A stream is never retried automatically.
 
 ```python
 for frame in agent.stream("where is order #4471?", user="u_123"):
@@ -505,7 +542,7 @@ for frame in agent.stream("where is order #4471?", user="u_123"):
     elif frame.event == "tool":
         print(f"[{frame.data['name']}]")
     elif frame.event == "result":
-        print(frame.data["output"])
+        print(frame.data["message"], frame.data["output"])   # output is None without a schema
 ```
 
 ## Stop, regenerate, edit and switch answers
@@ -595,6 +632,13 @@ def handle(request):
 
 Verify against the **raw** body. Parsing and re-serialising the JSON first changes the
 bytes that were signed, and every delivery then fails.
+
+A delivery is a `POST` over HTTPS with `X-Hiro-Signature: sha256=<hex>` (HMAC-SHA256 of
+`<timestamp>.<raw body>`) and `X-Hiro-Timestamp` (Unix seconds). The body is
+`{"id", "event_type", "payload", "livemode"}`, and `construct_event` returns it parsed.
+Answer 2xx within 5 seconds to accept it; anything else is retried, no sooner than 1, 2, 4, then 8 minutes after the
+last failure, five attempts in all, after which Hiro gives up on that event. Dedupe
+on `id`, because a retry carries the same one.
 
 ## Trace an agent you built elsewhere
 

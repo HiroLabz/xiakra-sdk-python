@@ -7,6 +7,7 @@ runtime cannot drift apart.
 
 from __future__ import annotations
 
+import re
 from typing import Final
 
 API_KEY_ENV = "HIRO_API_KEY"
@@ -145,13 +146,23 @@ The API's negative decision is ``deny``; ``reject`` is only the internal LangGra
 mapping and is refused at the edge with a 422.
 """
 
-IDEMPOTENT_PATHS = frozenset({INVOKE_PATH, EXTRACT_PATH})
-"""The only routes that read ``Idempotency-Key``; everywhere else discards it.
+IDEMPOTENT_PATHS = frozenset({INVOKE_PATH, RESUME_PATH, EXTRACT_PATH})
+WORKFLOW_EXECUTE_PATTERN = re.compile(r"^/v1/agents/[^/]+/workflow/execute$")
+"""The non-streaming routes the SDK stamps with an ``Idempotency-Key`` and retries.
 
-The header is declared on exactly two handlers (``api/v1/agent.py``,
-``api/v1/documents.py``) and there is no middleware behind them, so treating a stamped
-key as licence to replay any write would re-run — and re-bill — a resume, a row insert
-or a wand call the API never deduplicated.
+Each answers a repeat of the same key and body with the stored result and answers 409
+while the first request is still running, so re-sending after a failure in transit
+cannot run or bill twice. These are ``/v1/agent/invoke``, ``/v1/agent/resume``,
+``/v1/documents/extract`` and ``POST /v1/agents/{id}/workflow/execute`` (the last is
+matched by :data:`WORKFLOW_EXECUTE_PATTERN` because the agent id is in the path).
+
+The API reads the header on two more routes the SDK never stamps or retries:
+``/v1/agent/stream`` (a repeat streams back only the stored ``status``, terminal and
+``done`` frames, and a stream is a single attempt here, so the SDK forwards a key the
+caller passes and nothing more) and ``/v1/chat/completions`` (no SDK method; the SDK
+does not wrap it). Everywhere else the header is discarded, so treating a stamped key as
+licence to replay any other write would re-run it — a row insert or a wand call the API
+never deduplicated.
 """
 
 STORE_FIELD = "store"
