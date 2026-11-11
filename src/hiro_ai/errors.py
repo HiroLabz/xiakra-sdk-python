@@ -44,6 +44,7 @@ class HiroError(Exception):
         details: Details | None = None,
         request_id: str | None = None,
         retry_after: float | None = None,
+        idempotency_key: str | None = None,
     ) -> None:
         super().__init__(message)
         self.status = status
@@ -55,6 +56,12 @@ class HiroError(Exception):
         self.request_id = request_id
         """The API's id for this response, or ``None`` from a server that sends none."""
         self.retry_after = retry_after
+        self.idempotency_key = idempotency_key
+        """The ``Idempotency-Key`` the failed call sent, set only when the run may still be
+        going: the client timed out waiting for it, or the API answered 409
+        ``idempotency_key_in_flight``. Call again with this value as ``idempotency_key=``
+        once the run has finished to collect its stored result instead of running it twice.
+        ``None`` for every other failure."""
 
     def __str__(self) -> str:
         return (
@@ -167,7 +174,10 @@ def retry_after_of(headers: ResponseHeaders | None, details: Details | None) -> 
 
 
 def error_from_response(
-    status: int, body: Any, headers: ResponseHeaders | None = None
+    status: int,
+    body: Any,
+    headers: ResponseHeaders | None = None,
+    idempotency_key: str | None = None,
 ) -> HiroError:
     """Map a status, body and response headers onto the narrowest error type available."""
     envelope = body.get(ERROR_FIELD) if isinstance(body, dict) else None
@@ -181,4 +191,5 @@ def error_from_response(
         details=details,
         request_id=request_id_of(headers),
         retry_after=retry_after_of(headers, details),
+        idempotency_key=idempotency_key,
     )

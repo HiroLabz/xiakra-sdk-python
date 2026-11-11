@@ -75,7 +75,10 @@ HTTP_DELETE = "DELETE"
 IDEMPOTENT_METHODS = frozenset({HTTP_GET, "HEAD"})
 
 NO_CONTENT_STATUS = 204
+HTTP_CONFLICT = 409
 TRANSPORT_ERROR_CODE = "transport_error"
+IN_FLIGHT_CODE = "idempotency_key_in_flight"
+"""The code of the 409 the API answers while a run with the same key is still executing."""
 NO_STATUS = 0
 """The status of a failure that never reached the server, so it has none of its own."""
 

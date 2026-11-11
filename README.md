@@ -482,6 +482,32 @@ server's `Retry-After` when it sends one. Connection resets are retried too — 
 on a write the API does not deduplicate, because a lost response is not proof the run
 did not already happen.
 
+Each request waits at most 60 seconds (`timeout_s`, default `60.0`). A run that takes longer
+raises a `HiroError`; raise the limit when you build the client:
+
+```python
+client = Client(timeout_s=300)
+```
+
+A read timeout on a run is not retried, because the run is most likely still executing and
+the repeat could only be refused with a 409 (`idempotency_key_in_flight`). Instead the error
+carries `error.idempotency_key`, the key that call sent, set when the client timed out
+waiting or the API answered that 409 (it is `None` for every other failure). Call again with
+it once the run has finished and the API returns the stored result without running it twice:
+
+```python
+try:
+    result = agent.ask("long task")
+except HiroError as error:
+    if error.idempotency_key is None:
+        raise
+    result = agent.ask("long task", idempotency_key=error.idempotency_key)
+```
+
+Send the same message and options the second time. If the run is still going, the API
+answers 409 again: wait a little and repeat. A connect failure, where the request never
+left, is still retried automatically.
+
 ### Idempotency keys
 
 The API replays the stored result when it sees the same `Idempotency-Key` twice (and

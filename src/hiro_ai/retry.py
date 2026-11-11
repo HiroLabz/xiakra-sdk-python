@@ -16,10 +16,15 @@ from __future__ import annotations
 import random
 from collections.abc import Callable
 
+import httpx
+
 from hiro_ai.constants import MAX_RETRY_DELAY_S, RETRYABLE_STATUSES
 
 type Jitter = Callable[[float], float]
 """Turns a computed backoff into the delay actually slept."""
+
+TIMED_OUT_AFTER_SENDING = (httpx.ReadTimeout, httpx.WriteTimeout)
+"""Timeouts that fire once the request is on the wire, so the server may still be running it."""
 
 BACKOFF_FACTOR = 2
 MIN_DELAY_S = 0.0
@@ -72,12 +77,24 @@ def retryable_status(status: int, attempt: int, max_retries: int, safe: bool) ->
     return safe and status in RETRYABLE_STATUSES and attempt < max_retries
 
 
-def retryable_transport(attempt: int, max_retries: int, safe: bool) -> bool:
-    """Whether a connect reset, DNS blip or read timeout earns another attempt.
+def retryable_transport(
+    attempt: int,
+    max_retries: int,
+    safe: bool,
+    error: Exception | None = None,
+    keyed: bool = False,
+) -> bool:
+    """Whether a connect reset, DNS blip or connect timeout earns another attempt.
 
     Gated on the same ``safe`` flag as a status retry, and for a sharper reason: a
     transport error says nothing about whether the request reached the server. A POST
     that was executed and then lost its response looks identical to one that never
     arrived, so replaying a write outside the idempotency allowlist bills it twice.
+
+    A read or write timeout on a keyed write is never replayed either: the run is most
+    likely still executing, so the replay could only be refused with a 409. The caller
+    gets the key on the error instead and collects the result once the run has finished.
     """
+    if keyed and isinstance(error, TIMED_OUT_AFTER_SENDING):
+        return False
     return safe and attempt < max_retries
