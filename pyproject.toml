@@ -14,6 +14,14 @@ observe = [
     "opentelemetry-exporter-otlp-proto-http>=1.44,<2",
     "openinference-instrumentation-openai>=0.1.60",
 ]
+anthropic = ["hiro-ai[observe]", "openinference-instrumentation-anthropic>=0.1.20"]
+langchain = ["hiro-ai[observe]", "openinference-instrumentation-langchain>=0.1.40"]
+langgraph = ["hiro-ai[langchain]"]
+openai-agents = ["hiro-ai[observe]", "openinference-instrumentation-openai-agents>=0.1.10"]
+litellm = ["hiro-ai[observe]", "openinference-instrumentation-litellm>=0.1.20"]
+llama-index = ["hiro-ai[observe]", "openinference-instrumentation-llama-index>=4.0"]
+crewai = ["hiro-ai[observe]", "openinference-instrumentation-crewai>=0.1.10"]
+pydantic-ai = ["hiro-ai[observe]", "pydantic-ai-slim>=1.0"]
 
 [project.urls]
 Homepage = "https://github.com/HiroLabz/hiro-ai-sdk-python"
@@ -26,6 +34,7 @@ hiro = "hiro_ai.cli:main"
 [dependency-groups]
 dev = [
     "pytest>=8",
+    "pytest-xdist>=3",
     "pytest-asyncio>=0.24",
     "respx>=0.21",
     "mypy>=1.11",
@@ -60,5 +69,5 @@ strict = true
 mypy_path = "src"
 
 [[tool.mypy.overrides]]
-module = ["openinference.*"]
+module = ["openinference.*", "pydantic_ai.*"]
 ignore_missing_imports = true

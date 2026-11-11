@@ -122,8 +122,11 @@ class _HttpBase:
                 raise ValueError(f"{key_env} is not set; it should hold the agent's API key.")
             self.headers["Authorization"] = f"Bearer {key}"
 
-    def _post(self, url: str, body: Any, run_id: str) -> tuple[int, Any] | dict[str, Any]:
-        headers = {**self.headers, TRACEPARENT: _traceparent(), TEST_RUN_HEADER: run_id}
+    def _post(
+        self, url: str, body: Any, run_id: str, traceparent: Any = None
+    ) -> tuple[int, Any] | dict[str, Any]:
+        carried = traceparent if isinstance(traceparent, str) and traceparent else _traceparent()
+        headers = {**self.headers, TRACEPARENT: carried, TEST_RUN_HEADER: run_id}
         try:
             reply = self.io.post_json(url, headers, body, self.timeout)
         except OSError as exc:
@@ -146,7 +149,7 @@ class OpenAiDriver(_HttpBase):
         body: dict[str, Any] = {"messages": list(turn["messages"])}
         if self.model:
             body["model"] = self.model
-        posted = self._post(self.endpoint, body, run_id)
+        posted = self._post(self.endpoint, body, run_id, turn.get(TRACEPARENT))
         if isinstance(posted, dict):
             return posted
         message = _field(posted[1], "choices.0.message")
@@ -191,7 +194,7 @@ class HttpDriver(_HttpBase):
         self.calls_field = args.options.get("--tool-calls-field")
 
     def answer(self, turn: Mapping[str, Any], run_id: str) -> dict[str, Any]:
-        posted = self._post(self.url, _plain_body(turn, run_id), run_id)
+        posted = self._post(self.url, _plain_body(turn, run_id), run_id, turn.get(TRACEPARENT))
         if isinstance(posted, dict):
             return posted
         return _plain_answer(posted[1], self.reply_field, self.calls_field)

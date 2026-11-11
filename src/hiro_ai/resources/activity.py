@@ -2,10 +2,22 @@
 
 from __future__ import annotations
 
-from hiro_ai.constants import DEFAULT_MEMORY_KIND, DEFAULT_SEARCH_LIMIT, LIMIT_PARAM
+from collections.abc import Sequence
+from urllib.parse import unquote
+
+from hiro_ai.config import RequestSpec
+from hiro_ai.constants import DEFAULT_MEMORY_KIND, DEFAULT_SEARCH_LIMIT, HTTP_POST, LIMIT_PARAM
 from hiro_ai.resources.base import Call, Namespace, page, query, segment
 from hiro_ai.resources.branches import ConversationBranches
+from hiro_ai.run_filters import Filters, as_param
 from hiro_ai.types import JsonObject, MemoryKind
+
+COMMENTS_PATH = "/v1/comments"
+OBSERVABILITY_RUNS_PATH = "/v1/observability/runs"
+RUNS_EXPORT_PATH = f"{OBSERVABILITY_RUNS_PATH}/export"
+RUNS_IMPORT_PATH = f"{OBSERVABILITY_RUNS_PATH}:import"
+AGENT_FEEDBACK_PATH = "/trace-feedback"
+EXPORT_JSON = "json"
 
 
 class Memory[R](Namespace[R]):
@@ -53,6 +65,68 @@ class Runs[R](Namespace[R]):
         """The action receipts this one run produced."""
         return self._get(f"/runs/{segment(run_id)}/receipts")
 
+    def search(
+        self,
+        filter: Filters | None = None,
+        *,
+        text: str | None = None,
+        sort: str | None = None,
+        direction: str | None = None,
+        limit: int | None = None,
+        offset: int | None = None,
+    ) -> R:
+        """This agent's runs matching ``filter``, newest first unless sorted.
+
+        ``filter`` is a list of conditions (``where("status", "is", "error")``) or the compact
+        ``status~is~error;cost_usd~gt~0.02`` text. ``text`` searches previews, details and ids.
+        """
+        params = {
+            "agent_id": self._agent_id,
+            "filter": as_param(filter),
+            "search": text,
+            "sort": sort,
+            "direction": direction,
+            LIMIT_PARAM: limit,
+            "offset": offset,
+        }
+        return self._call(RequestSpec(f"{OBSERVABILITY_RUNS_PATH}{query(params)}"))
+
+    def export(
+        self,
+        filter: Filters | None = None,
+        *,
+        run_ids: Sequence[str] | None = None,
+        steps: bool = False,
+        payloads: bool = False,
+        format: str = EXPORT_JSON,
+    ) -> R:
+        """This agent's matching runs as a JSON document (``format="csv"`` gives text).
+
+        ``steps`` adds each run's steps and ``payloads`` their input and output (this needs the
+        permission to read content). The JSON document can be given to :meth:`import_`.
+        """
+        include = [name for name, wanted in (("steps", steps), ("payloads", payloads)) if wanted]
+        params = {
+            "agent_id": self._agent_id,
+            "filter": as_param(filter),
+            "format": format,
+            "run_ids": ",".join(run_ids) if run_ids else None,
+            "include": ",".join(include) or None,
+        }
+        return self._call(RequestSpec(f"{RUNS_EXPORT_PATH}{query(params)}"))
+
+    def import_(self, document: JsonObject) -> R:
+        """Store the runs of an exported JSON document; ones already stored are skipped.
+
+        Every run must belong to a Hiro agent in this workspace. The answer lists the run ids
+        ``imported``, ``skipped`` and ``failed``.
+        """
+        return self._call(RequestSpec(RUNS_IMPORT_PATH, method=HTTP_POST, json=document))
+
+    @property
+    def _agent_id(self) -> str:
+        return unquote(self._base.rstrip("/").rsplit("/", 1)[-1])
+
 
 class Feedback[R](Namespace[R]):
     """Scores on this agent's real answers."""
@@ -62,6 +136,38 @@ class Feedback[R](Namespace[R]):
 
     def summary(self) -> R:
         return self._get("/feedback/summary")
+
+    def score(
+        self,
+        score_type: str,
+        value: bool | int | float | str,
+        *,
+        run_id: str | None = None,
+        span_id: str | None = None,
+        conversation_id: str | None = None,
+        comment: str | None = None,
+    ) -> R:
+        """Score a run, one of its steps, or a conversation with one of your score types.
+
+        ``score_type`` is the score type's id (list them in Settings, Scores). Name the run, the
+        step (with its run) or the conversation. ``value`` must fit the score type: a boolean, a
+        number inside its range, or one of its categories.
+        """
+        payload: JsonObject = {"config_id": score_type, "value": value}
+        for key, target in (
+            ("run_id", run_id),
+            ("span_id", span_id),
+            ("conversation_id", conversation_id),
+            ("comment", comment),
+        ):
+            if target is not None:
+                payload[key] = target
+        return self._post(AGENT_FEEDBACK_PATH, payload)
+
+    def comment(self, target_kind: str, target_id: str, body: str) -> R:
+        """Add a comment to a ``run``, ``span`` or ``conversation`` by its id."""
+        payload: JsonObject = {"target_kind": target_kind, "target_id": target_id, "body": body}
+        return self._call(RequestSpec(COMMENTS_PATH, method=HTTP_POST, json=payload))
 
 
 class Customers[R](Namespace[R]):

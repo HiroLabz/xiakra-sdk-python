@@ -8,21 +8,35 @@ nothing read from it is ever written back into ``os.environ``.
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Final
+from typing import Any, Final
 from urllib.parse import urlsplit
 
 from hiro_ai.base_url import require_base_url
 from hiro_ai.constants import API_BASE_ENV, AUTH_HEADER, AUTH_SCHEME
 
 OBSERVE_KEY_ENV: Final[str] = "HIRO_OBSERVE_KEY"
+OBSERVE_DISABLED_ENV: Final[str] = "HIRO_OBSERVE_DISABLED"
 OTLP_TRACES_PATH: Final[str] = "/v1/otlp/v1/traces"
+OTLP_ATTACHMENTS_PATH: Final[str] = "/v1/otlp/v1/attachments"
 SCOPE_NAME: Final[str] = "hiro_ai.observe"
 DEFAULT_TRACE_NAME: Final[str] = "hiro.trace"
+DEFAULT_STEP_NAME: Final[str] = "step"
 HIRO_TRACE_ATTR: Final[str] = "hiro.trace"
 CAPTURE_CONTENT_ATTR: Final[str] = "hiro.capture_content"
+ATTR_TAGS: Final[str] = "hiro.tags"
+ATTR_METADATA: Final[str] = "hiro.metadata"
+ATTR_ENVIRONMENT: Final[str] = "hiro.environment"
+ATTR_FLOW: Final[str] = "hiro.flow"
+ATTR_COST_USD: Final[str] = "hiro.cost_usd"
+ATTR_SPAN_KIND: Final[str] = "openinference.span.kind"
+ATTR_INPUT: Final[str] = "input.value"
+ATTR_OUTPUT: Final[str] = "output.value"
+ATTR_SESSION_ID: Final[str] = "session.id"
+ATTR_USER_ID: Final[str] = "user.id"
+TRUE_VALUES: Final[frozenset[str]] = frozenset({"1", "true", "yes", "on"})
 ENV_FILE_NAME: Final[str] = ".env"
 ENV_FILE_NAMES: Final[frozenset[str]] = frozenset({OBSERVE_KEY_ENV, API_BASE_ENV})
 EXPORT_PREFIX: Final[str] = "export "
@@ -54,6 +68,21 @@ class UnsupportedBaseURLError(ValueError):
     """The API base has no host or a scheme other than http or https."""
 
 
+type AnonymizerHook = Callable[[str, Any], Any]
+"""Called with an attribute's key and value; returns the value to send, ``None`` to drop it."""
+
+
+@dataclass(frozen=True)
+class AnonymizerRules:
+    """What leaves the process scrubbed: named fields, then a hook over every attribute."""
+
+    fields: frozenset[str] = frozenset()
+    hook: AnonymizerHook | None = None
+
+    def __bool__(self) -> bool:
+        return bool(self.fields) or self.hook is not None
+
+
 @dataclass(frozen=True)
 class ObserveSettings:
     api_key: str = field(repr=False)
@@ -64,6 +93,15 @@ class ObserveSettings:
     @property
     def headers(self) -> dict[str, str]:
         return {AUTH_HEADER: f"{AUTH_SCHEME} {self.api_key}"}
+
+    @property
+    def attachments_endpoint(self) -> str:
+        return f"{self.endpoint.removesuffix(OTLP_TRACES_PATH)}{OTLP_ATTACHMENTS_PATH}"
+
+
+def disabled_by_environment(environ: Mapping[str, str]) -> bool:
+    """Whether ``HIRO_OBSERVE_DISABLED`` holds a true value."""
+    return environ.get(OBSERVE_DISABLED_ENV, "").strip().lower() in TRUE_VALUES
 
 
 def _unquote(value: str) -> str:

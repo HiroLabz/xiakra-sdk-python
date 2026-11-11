@@ -34,6 +34,7 @@ from hiro_ai.test_cli.args import (
     parse_args,
 )
 from hiro_ai.test_cli.drivers import Driver, build_driver
+from hiro_ai.test_cli.playground import Loop, serve
 from hiro_ai.test_cli.protocol import TestIo
 from hiro_ai.test_cli.report import Outcome, console_lines, ctrf_json, junit_xml
 from hiro_ai.tools_cli.output import console_url, error_lines
@@ -51,6 +52,7 @@ MISSING_AGENT = f"Name the agent to test with --agent ID or {AGENT_ENV}."
 NO_FILES = "No test files found. Test files end in .agenttest.yaml or .agenttest.yml."
 NO_TAGGED = "No test file has the tag {tag!r}."
 TIMED_OUT = "The run did not finish within {seconds:g} seconds."
+SERVING = "Answering Playground messages for agent {agent}. Stop with Ctrl-C."
 QUALITY_PATH = "/console/agents/{agent}?tab=quality&check=tests"
 
 __all__ = ["EXIT_FAILED", "EXIT_OK", "EXIT_USAGE", "TEST", "USAGE", "run_test_cli"]
@@ -167,7 +169,30 @@ def _run_one(
     return _external(session, test_id, driver)
 
 
+def _playground(args: TestArgs, io: TestIo, session: _Session, agent: str) -> int:
+    driver = build_driver(args, io)
+    playground = session.client.agent(agent).playground
+    limit = args.options.get("--max-turns")
+    seconds = args.options.get("--timeout")
+    io.log(SERVING.format(agent=agent))
+
+    def answer(turn: Mapping[str, Any]) -> Mapping[str, Any]:
+        return driver.answer(turn, str(turn["turn_id"]))
+
+    served = serve(
+        playground,
+        answer,
+        Loop(io.sleep, io.now, io.log),
+        max_turns=int(float(limit)) if limit else None,
+        seconds=float(seconds) if seconds else None,
+    )
+    io.log(f"Answered {served} message(s).")
+    return EXIT_OK
+
+
 def _run(args: TestArgs, io: TestIo, session: _Session, agent: str) -> int:
+    if args.playground:
+        return _playground(args, io, session, agent)
     driver = None if args.driver == DRIVER_HIRO else build_driver(args, io)
     files = test_files(args.paths, io)
     if not files:

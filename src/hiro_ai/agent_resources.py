@@ -59,6 +59,7 @@ from hiro_ai.resources.lab import (
     Scenarios,
     Workflow,
 )
+from hiro_ai.resources.playground import Playground
 from hiro_ai.resources.shared_context import AgentSharedContext
 from hiro_ai.resources.tables import Rows, Tables
 from hiro_ai.resources.workspace import Agents, Alerts, Approvals, Instances, Skills, Tools
@@ -97,6 +98,7 @@ __all__ = [
     "QueryValue",
     "Rows",
     "Risk",
+    "Playground",
     "Runs",
     "Scenarios",
     "SkillPins",
@@ -157,6 +159,7 @@ class AgentResources[R]:
         self.scenarios: Scenarios[R] = Scenarios(base, call)
         self.plans: Plans[R] = Plans(base, call)
         self.workflow: Workflow[R] = Workflow(base, call)
+        self.playground: Playground[R] = Playground(base, call)
 
     def duplicate(self) -> R:
         """Copy this agent's setup into a new draft named "<name> copy".

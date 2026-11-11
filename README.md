@@ -692,7 +692,73 @@ with observe.trace(session_id="c_81", user_id="u_42"):
 - `observe.trace(session_id=..., user_id=...)` marks one conversation turn. Every model call
   inside it is grouped into that session and end user. It also works as a decorator.
 - If the app already has an OpenTelemetry `TracerProvider`, observe joins it and does not
-  replace it. Only model call spans and the turn spans `trace()` opens are sent to Hiro.
+  replace it. Only model call spans and the spans observe opens are sent to Hiro.
+
+**Steps.** Trace your own functions with a decorator, or a block with `step()`. The outermost
+one is the run; everything inside nests under it.
+
+```python
+from hiro_ai.observe import observe, step, update_current_run, update_current_step
+
+@observe(kind="tool")
+def lookup(order_id: str) -> dict: ...
+
+@observe
+def answer(question: str) -> str:
+    update_current_run(tags=["checkout"], metadata={"plan": "pro"}, session_id="c_81")
+    with step("rank", kind="retrieval", input=question) as span:
+        docs = rank(question)
+        update_current_step(output=docs, cost_usd=0.002)
+    return reply(docs)
+```
+
+`@observe` works on functions, coroutines and generators, and records arguments and the return
+value (`capture_input=False`, `capture_output=False` turn that off). `kind` is `model`, `tool`,
+`subagent`, `workflow`, `retrieval` or `guardrail`. `update_current_step` and
+`update_current_run` add to what is already there: tags and metadata accumulate. A tag on a
+step also shows on its run, because the server collects tags from every step.
+
+For code a decorator does not fit, `observe.Client` opens and closes spans by hand and does not
+touch the current context:
+
+```python
+client = observe.Client()
+run = client.run("nightly", input=job, tags=["batch"])
+child = run.step("fetch", kind="tool", input={"id": 7})
+child.end(output=rows)
+run.end(output="done")
+```
+
+**Environment.** `observe.set_environment("staging")` names the environment for every span that
+ends after it.
+
+**Flow.** `observe.log_flow({"nodes": [...], "edges": [...]})` stores the run's graph for the
+Flow panel.
+
+**Cost.** `cost_usd` on a step, or `update_current_step(cost_usd=...)`, states the cost yourself.
+It wins over a provider-reported or estimated cost.
+
+**Attachments.** `observe.attach(data, name=..., mime=...)` uploads bytes, text or a file path
+against the current step, for a preview in the run's details. An attachment may be 5 MB, and a
+run 20 MB. Uploads happen in the background and `flush()` waits for them. With
+`capture_content=False` nothing is uploaded.
+
+**Across services.** Pass the trace along, so both agents' work joins one trace. The caller
+adds `traceparent` to its outgoing headers, and the callee continues from them:
+
+```python
+headers = observe.inject({})
+
+with observe.continue_trace(request.headers):
+    handle(request)
+```
+
+`Client.run(headers=...)` does the same for a manual run.
+
+**Other frameworks.** Install an extra and `init()` instruments it. Nothing else is needed:
+`anthropic`, `langchain`, `langgraph`, `openai-agents`, `litellm`, `llama-index`, `crewai`,
+`pydantic-ai`, as in `pip install "hiro-ai[anthropic]"`. A framework that is not installed is
+skipped.
 
 **The key.** `init()` uses the connected agent's runtime key, `HIRO_OBSERVE_KEY`, not your
 workspace `HIRO_API_KEY`. It looks in three places, in this order: the `api_key` argument, the
@@ -710,8 +776,27 @@ the conversation views need it. To keep it in your process:
 observe.init(capture_content=False)
 ```
 
-Model name, token counts, session and user are still sent. Messages, replies and tool call
-arguments and results are not.
+Model name, token counts, session and user are still sent. Messages, replies, tool call
+arguments and results, step input and output, exception messages and attachments are not.
+
+**Anonymizing.** To scrub specific values before they leave the process, name the fields, pass
+a function, or both:
+
+```python
+observe.init(
+    anonymize_fields=["email", "phone"],
+    anonymize=lambda key, value: mask(value) if isinstance(value, str) else value,
+)
+```
+
+A field in `anonymize_fields` is replaced wherever it appears: as an attribute (a key matching
+it, or ending in `.email`) or as a key inside a JSON payload. The function then sees every
+attribute and returns the value to send, or `None` to drop that attribute. If it raises, the
+value is replaced, not sent. Rules apply to span data; attachments are bytes and are not
+scanned.
+
+**Turning it off.** `HIRO_OBSERVE_DISABLED=1` turns observe off for the process.
+`observe.disable()` and `observe.enable()` switch it at runtime.
 
 **Plain http.** An `http://` API base on a host other than `localhost`, `127.0.0.1` or `::1`
 logs a warning, because the key would travel unencrypted. Tracing still starts. Any scheme
@@ -719,7 +804,9 @@ other than `http` or `https` turns tracing off with a warning.
 
 **Exit.** Spans are sent in batches. observe flushes them when the process exits, so a script
 that ends normally loses nothing. Call `observe.flush()` yourself before a hard exit, or when
-you want the spans sent right away.
+you want the spans sent right away. It returns a `FlushReport` for the spans since the last
+flush: `report.exported`, `report.dropped` (a failed export, or spans the server refused) and
+`report.rejection` (the server's reason). The report is truthy when nothing was dropped.
 
 **Already using LangSmith?** An app that uses the LangSmith SDK in its OpenTelemetry mode can
 send to Hiro without code changes. Point it at Hiro and give it the runtime key:
@@ -739,6 +826,46 @@ routes. The `Langsmith-Project` header is ignored, because the key already names
 If your app already has its own OpenTelemetry `TracerProvider`, LangSmith adds its spans to
 that provider instead, so they do not reach Hiro through these variables. Add Hiro's OTLP
 exporter to that provider, or use `observe`.
+
+### Read runs back, score them, move them
+
+```python
+from hiro_ai import Client
+from hiro_ai.run_filters import where
+
+agent = Client().agent("3f1a6c22-0f4e-4b5a-9c3d-2e6f8a1b4c5d")
+
+errors = agent.runs.search([where("status", "is", "error"), where("cost_usd", "gt", 0.02)])
+same = agent.runs.search("status~is~error;cost_usd~gt~0.02")
+document = agent.runs.export(steps=True)
+agent.runs.import_(document)
+agent.feedback.score(score_type_id, 4, run_id="...", comment="Right answer, wrong tone")
+```
+
+`search` and `export` take the Logs filter grammar, as a list of conditions or as the compact text the console keeps in its address bar. `import_` stores the runs of a JSON export under the agents named in it, skips runs it already has, and answers `imported`, `skipped` and `failed`. `guardrails.check(text, stage="output")` runs text through your guardrail policies.
+
+```sh
+hiro trace export --agent AGENT_ID --filter 'status~is~error' --steps --out errors.json
+hiro trace import errors.json --agent OTHER_AGENT_ID
+hiro healthcheck
+```
+
+`hiro healthcheck` checks the trace key, the base URL, the trace endpoint and whether content is captured, then sends one smoke run. It never prints the key.
+
+### Answer the Playground from your own code
+
+The console's Playground cannot call an agent that runs in your process, so it queues the message and your side answers it:
+
+```python
+from hiro_ai.observe import serve_playground
+
+def answer(message: str, messages: list) -> str:
+    return my_agent(messages)
+
+serve_playground(answer, agent_id="AGENT_ID")
+```
+
+The handler runs under the message's `traceparent`, so steps traced with `observe` appear on the run the Playground links to. To answer through an HTTP endpoint or a command instead, run `hiro test run --playground --driver http --url http://localhost:8000/chat --agent AGENT_ID`.
 
 ## Errors
 

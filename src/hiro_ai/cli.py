@@ -1,4 +1,5 @@
-"""The ``hiro`` console script: ``generate``, ``mcp``, ``tools``, ``agents`` and ``test``.
+"""The ``hiro`` console script: ``generate``, ``mcp``, ``tools``, ``agents``, ``test``, ``trace``
+and ``healthcheck``.
 
 ``generate`` writes the typed client for this workspace; ``--check`` exits non-zero when
 the committed client differs from what the workspace would produce now, so CI catches a
@@ -6,8 +7,10 @@ stale client before runtime does. ``mcp configure`` registers this workspace's M
 with whichever coding agents are installed, so Claude Code, Cursor, Codex, VS Code,
 opencode or Windsurf can build Hiro agents directly. ``tools`` builds a custom Python tool
 locally and syncs it with Dev space. ``agents`` exports, imports, validates, publishes and
-deploys agent spec documents. ``test`` runs ``.agenttest.yaml`` files against an agent,
-hosted on Hiro or running anywhere else, and exits non-zero when one fails.
+deploys agent spec documents. ``trace`` exports runs as JSON and imports them back;
+``healthcheck`` checks the trace key, URL and endpoint and sends a smoke span. ``test`` runs
+``.agenttest.yaml`` files against an agent, hosted on Hiro or running anywhere else, and
+exits non-zero when one fails.
 
 Every command keeps their logic in ``<command>/run.py`` behind an injected IO protocol;
 this module is only the wiring, and :class:`ProcessIo` is the one place the real
@@ -32,6 +35,9 @@ from hiro_ai.agents_cli.run import USAGE as AGENTS_USAGE
 from hiro_ai.generate.manifest import fetch_manifest
 from hiro_ai.generate.run import USAGE as GENERATE_USAGE
 from hiro_ai.generate.run import run_generate
+from hiro_ai.healthcheck_cli.protocol import SmokeResult
+from hiro_ai.healthcheck_cli.run import HEALTHCHECK, run_healthcheck
+from hiro_ai.healthcheck_cli.run import USAGE as HEALTHCHECK_USAGE
 from hiro_ai.mcp.run import EXIT_USAGE, MCP, run_mcp
 from hiro_ai.mcp.run import USAGE as MCP_USAGE
 from hiro_ai.test_cli.protocol import CommandResult, HttpReply
@@ -41,6 +47,8 @@ from hiro_ai.tools._local import run_local
 from hiro_ai.tools_cli.run import TOOLS, run_tools
 from hiro_ai.tools_cli.run import USAGE as TOOLS_USAGE
 from hiro_ai.tools_cli.sync import IGNORED_DIRS, SECRET_ENV_PREFIX
+from hiro_ai.trace_cli.run import TRACE, run_trace
+from hiro_ai.trace_cli.run import USAGE as TRACE_USAGE
 from hiro_ai.types import JsonObject, Manifest
 
 ENCODING = "utf-8"
@@ -49,7 +57,10 @@ OWNER_ONLY = 0o600
 """Read/write for the owner only: these files carry an API key."""
 
 GENERATE = "generate"
-USAGE = f"{GENERATE_USAGE}\n{MCP_USAGE}\n{TOOLS_USAGE}\n{AGENTS_USAGE}\n{TEST_USAGE}"
+USAGE = (
+    f"{GENERATE_USAGE}\n{MCP_USAGE}\n{TOOLS_USAGE}\n{AGENTS_USAGE}\n{TEST_USAGE}\n"
+    f"{TRACE_USAGE}\n{HEALTHCHECK_USAGE}"
+)
 
 
 class ProcessIo:
@@ -142,6 +153,14 @@ class ProcessIo:
             raise OSError(f"timed out after {timeout:g} seconds") from exc
         return CommandResult(done.returncode, done.stdout, done.stderr)
 
+    def cwd(self) -> str:
+        return os.getcwd()
+
+    def smoke_span(self, api_key: str, base_url: str) -> SmokeResult:
+        from hiro_ai.healthcheck_cli.smoke import send_smoke_span
+
+        return send_smoke_span(api_key, base_url)
+
     def sleep(self, seconds: float) -> None:
         time.sleep(seconds)
 
@@ -179,6 +198,10 @@ def main(argv: list[str] | None = None) -> int:
         return run_agents(args, io)
     if args and args[0] == TEST:
         return run_test_cli(args, io)
+    if args and args[0] == TRACE:
+        return run_trace(args, io)
+    if args and args[0] == HEALTHCHECK:
+        return run_healthcheck(args, io)
     io.log(USAGE)
     return EXIT_USAGE
 

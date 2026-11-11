@@ -5,8 +5,9 @@ failure it logs one warning, returns ``False``, and every other call becomes a n
 key comes from the argument, then ``HIRO_OBSERVE_KEY`` in the environment, then a ``.env``
 file in the working directory, and travels only in the exporter's ``Authorization`` header.
 It joins an OpenTelemetry provider the app already has instead of replacing it, and exports
-only GenAI spans plus the turn spans ``trace()`` opens. ``capture_content=False`` keeps
-prompts, messages, replies and tool payloads inside the process. Requires the ``observe``
+only GenAI spans plus the spans observe itself opens. ``capture_content=False`` keeps
+prompts, messages, replies, tool payloads and attachments inside the process.
+``HIRO_OBSERVE_DISABLED=1`` or ``disable()`` turns all of it off. Requires the ``observe``
 extra: ``pip install "hiro-ai[observe]"``.
 """
 
@@ -15,31 +16,48 @@ from __future__ import annotations
 import atexit
 import logging
 import os
-from collections.abc import Iterator
-from contextlib import contextmanager, suppress
+from collections.abc import Sequence
+from contextlib import suppress
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Final
 
 from hiro_ai.base_url import MissingBaseUrlError
+from hiro_ai.observe import _attachments
+from hiro_ai.observe._api import (
+    attach,
+    log_flow,
+    observe,
+    set_environment,
+    step,
+    trace,
+    update_current_run,
+    update_current_step,
+)
+from hiro_ai.observe._client import Client, Step
 from hiro_ai.observe._config import (
-    DEFAULT_TRACE_NAME,
     ENV_FILE_NAME,
-    HIRO_TRACE_ATTR,
     MISSING_KEY_WARNING,
     OBSERVE_KEY_ENV,
     OTLP_TRACES_PATH,
-    SCOPE_NAME,
     UNSUPPORTED_BASE_WARNING,
+    AnonymizerHook,
+    AnonymizerRules,
     ObserveSettings,
     UnsupportedBaseURLError,
     resolve_settings,
 )
+from hiro_ai.observe._integrations import (
+    instrument_frameworks,
+    trace_config,
+    uninstrument_frameworks,
+)
+from hiro_ai.observe._playground import serve_playground
+from hiro_ai.observe._propagation import continue_trace, extract, inject
+from hiro_ai.observe._state import ExportCounts, FlushReport, is_enabled, runtime
 
 if TYPE_CHECKING:
     from opentelemetry.sdk.trace import SpanProcessor, TracerProvider
     from opentelemetry.sdk.trace.export import SpanExporter
-
-    from hiro_ai.observe._processor import HiroSpanProcessor
 
 LOGGER = logging.getLogger("hiro_ai.observe")
 MISSING_EXTRA_WARNING: Final[str] = (
@@ -53,8 +71,8 @@ INSTRUMENTOR_INACTIVE_WARNING: Final[str] = (
     "It needs openai 2.8 or newer."
 )
 
-_active: HiroSpanProcessor | None = None
-_provider_in_use: TracerProvider | None = None
+DISABLED_INFO: Final[str] = "hiro_ai.observe is off: it is disabled for this process."
+
 _exit_flush_registered: bool = False
 
 
@@ -62,9 +80,13 @@ def _exporter(settings: ObserveSettings) -> SpanExporter:
     from opentelemetry.exporter.otlp.proto.http import Compression
     from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 
-    return OTLPSpanExporter(
+    from hiro_ai.observe._processor import report_partial_success
+
+    exporter = OTLPSpanExporter(
         endpoint=settings.endpoint, headers=settings.headers, compression=Compression.Gzip
     )
+    report_partial_success(exporter, runtime.counts)
+    return exporter
 
 
 def _span_processor(exporter: SpanExporter) -> SpanProcessor:
@@ -88,39 +110,25 @@ def _provider(settings: ObserveSettings) -> TracerProvider:
 
 
 def _instrument(provider: TracerProvider, capture_content: bool) -> None:
-    from openinference.instrumentation import TraceConfig
     from openinference.instrumentation.openai import OpenAIInstrumentor
 
     instrumentor = OpenAIInstrumentor()
     if not instrumentor.is_instrumented_by_opentelemetry:
-        hidden = not capture_content
-        config = (
-            TraceConfig(
-                hide_inputs=True,
-                hide_outputs=True,
-                hide_input_messages=True,
-                hide_output_messages=True,
-                hide_input_images=True,
-                hide_input_text=True,
-                hide_output_text=True,
-                hide_prompts=True,
-                hide_choices=True,
-                hide_embeddings_text=True,
-            )
-            if hidden
-            else TraceConfig()
-        )
-        instrumentor.instrument(tracer_provider=provider, config=config)
+        instrumentor.instrument(tracer_provider=provider, config=trace_config(capture_content))
     if not instrumentor.is_instrumented_by_opentelemetry:
         LOGGER.warning(INSTRUMENTOR_INACTIVE_WARNING)
 
 
-def _start(settings: ObserveSettings) -> None:
-    global _active, _provider_in_use
-    from hiro_ai.observe._processor import HiroSpanProcessor
+def _start(settings: ObserveSettings, rules: AnonymizerRules) -> None:
+    from hiro_ai.observe._processor import CountingExporter, HiroSpanProcessor
 
+    counts = ExportCounts()
+    runtime.counts = counts
     processor = HiroSpanProcessor(
-        _span_processor(_exporter(settings)), capture_content=settings.capture_content
+        _span_processor(CountingExporter(_exporter(settings), counts)),
+        capture_content=settings.capture_content,
+        rules=rules,
+        counts=counts,
     )
     try:
         provider = _provider(settings)
@@ -129,7 +137,8 @@ def _start(settings: ObserveSettings) -> None:
     except BaseException:
         processor.shutdown()
         raise
-    _active, _provider_in_use = processor, provider
+    runtime.processor, runtime.provider, runtime.settings = processor, provider, settings
+    instrument_frameworks(provider, settings.capture_content)
     _register_exit_flush()
 
 
@@ -150,10 +159,20 @@ def init(
     base_url: str | None = None,
     service_name: str | None = None,
     capture_content: bool = True,
+    anonymize_fields: Sequence[str] = (),
+    anonymize: AnonymizerHook | None = None,
 ) -> bool:
-    """Start sending traces to Hiro. Returns whether tracing is active."""
-    if _active is not None:
+    """Start sending traces to Hiro. Returns whether tracing is active.
+
+    ``anonymize_fields`` names attributes to replace before export, also inside JSON
+    payloads. ``anonymize(key, value)`` then sees every attribute and returns the value to
+    send, or ``None`` to drop it.
+    """
+    if runtime.processor is not None:
         return True
+    if not is_enabled():
+        LOGGER.info(DISABLED_INFO)
+        return False
     try:
         folder = Path.cwd()
         settings = resolve_settings(
@@ -167,7 +186,8 @@ def init(
         if settings is None:
             LOGGER.warning(MISSING_KEY_WARNING, folder)
             return False
-        _start(settings)
+        fields = frozenset(field.lower() for field in anonymize_fields)
+        _start(settings, AnonymizerRules(fields=fields, hook=anonymize))
     except UnsupportedBaseURLError:
         LOGGER.warning(UNSUPPORTED_BASE_WARNING)
         return False
@@ -183,44 +203,40 @@ def init(
     return True
 
 
-@contextmanager
-def trace(
-    name: str = DEFAULT_TRACE_NAME,
-    *,
-    session_id: str | None = None,
-    user_id: str | None = None,
-) -> Iterator[Any]:
-    """One conversation turn: groups every model call inside into a session and end user."""
-    if _active is None or _provider_in_use is None:
-        yield None
-        return
-    from openinference.instrumentation import using_attributes
-
-    attributes: dict[str, Any] = {HIRO_TRACE_ATTR: True}
-    if session_id:
-        attributes["session.id"] = session_id
-    if user_id:
-        attributes["user.id"] = user_id
-    tracer = _provider_in_use.get_tracer(SCOPE_NAME)
-    with (
-        tracer.start_as_current_span(name, attributes=attributes) as span,
-        using_attributes(session_id=session_id or "", user_id=user_id or ""),
-    ):
-        yield span
+def disable() -> None:
+    """Stop exporting from now on; every observe call in this process becomes a no-op."""
+    runtime.forced_enabled = False
 
 
-def flush(timeout_millis: int = 5000) -> bool:
-    """Send buffered spans now; call it before a short-lived process exits."""
-    return _active.force_flush(timeout_millis) if _active is not None else True
+def enable() -> None:
+    """Undo ``disable()`` or ``HIRO_OBSERVE_DISABLED`` for this process."""
+    runtime.forced_enabled = True
+
+
+def flush(timeout_millis: int = 5000) -> FlushReport:
+    """Send buffered spans and attachments now and report what happened since the last flush.
+
+    Call it before a short-lived process exits. The report is truthy when nothing was
+    dropped and the flush finished in time.
+    """
+    processor = runtime.processor
+    if processor is None:
+        return FlushReport()
+    handed = runtime.counts.pending()
+    uploaded = _attachments.drain(timeout_millis / 1000)
+    completed = processor.force_flush(timeout_millis)
+    return runtime.counts.report(handed_before_flush=handed, timed_out=not (completed and uploaded))
 
 
 def _reset_for_tests() -> None:
-    global _active, _provider_in_use, _exit_flush_registered
+    global _exit_flush_registered
     atexit.unregister(_flush_at_exit)
     _exit_flush_registered = False
-    if _active is not None:
-        _active.shutdown()
-    _active, _provider_in_use = None, None
+    _attachments.reset()
+    if runtime.processor is not None:
+        runtime.processor.shutdown()
+    runtime.reset()
+    uninstrument_frameworks()
     try:
         from openinference.instrumentation.openai import OpenAIInstrumentor
     except ImportError:
@@ -230,4 +246,26 @@ def _reset_for_tests() -> None:
         instrumentor.uninstrument()
 
 
-__all__ = ["OBSERVE_KEY_ENV", "OTLP_TRACES_PATH", "flush", "init", "trace"]
+__all__ = [
+    "OBSERVE_KEY_ENV",
+    "OTLP_TRACES_PATH",
+    "Client",
+    "FlushReport",
+    "Step",
+    "attach",
+    "continue_trace",
+    "disable",
+    "enable",
+    "extract",
+    "flush",
+    "init",
+    "inject",
+    "log_flow",
+    "observe",
+    "serve_playground",
+    "set_environment",
+    "step",
+    "trace",
+    "update_current_run",
+    "update_current_step",
+]

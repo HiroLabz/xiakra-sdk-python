@@ -17,10 +17,14 @@ USAGE = (
     "         [--reply-field PATH] [--tool-calls-field PATH] [--command 'CMD']\n"
     "         [--tag TAG] [--junit FILE] [--ctrf FILE] [--timeout SECONDS]"
     " [--turn-timeout SECONDS]\n"
+    "       hiro test run --playground --driver openai|http|command [--agent ID] [--url URL]...\n"
+    "         [--max-turns N] [--timeout SECONDS]\n"
     "       hiro test validate <file-or-dir>... [--agent ID]\n"
     "  Test files end in .agenttest.yaml or .agenttest.yml. --agent falls back to HIRO_AGENT_ID.\n"
     "  --driver hiro (the default) runs a hosted agent on Hiro; openai, http and command drive\n"
-    "  an agent that runs elsewhere from this machine, and Hiro judges its replies."
+    "  an agent that runs elsewhere from this machine, and Hiro judges its replies.\n"
+    "  --playground answers the messages typed into the console's Playground for a connected\n"
+    "  agent: it takes no test files and runs until stopped, --max-turns or --timeout."
 )
 VALUE_FLAGS = {
     "--agent",
@@ -36,7 +40,9 @@ VALUE_FLAGS = {
     "--ctrf",
     "--timeout",
     "--turn-timeout",
+    "--max-turns",
 }
+PLAYGROUND = "--playground"
 REPEATED_FLAGS = {"--header"}
 FLAGS_BY_COMMAND = {RUN: VALUE_FLAGS | REPEATED_FLAGS, VALIDATE: {"--agent"}}
 NEEDS_URL = {DRIVER_OPENAI, DRIVER_HTTP}
@@ -50,6 +56,10 @@ class TestArgs:
     paths: list[str]
     options: dict[str, str] = field(default_factory=dict)
     headers: list[str] = field(default_factory=list)
+
+    @property
+    def playground(self) -> bool:
+        return PLAYGROUND in self.options
 
     @property
     def driver(self) -> str:
@@ -81,6 +91,9 @@ def _check(args: TestArgs) -> TestArgs:
             raise ValueError(f"--header must look like 'Name: value', not {header!r}.\n{USAGE}")
     _number(args.options, "--timeout")
     _number(args.options, "--turn-timeout")
+    _number(args.options, "--max-turns")
+    if args.playground and args.driver == DRIVER_HIRO:
+        raise ValueError(f"--playground needs --driver openai, http or command.\n{USAGE}")
     return args
 
 
@@ -100,8 +113,12 @@ def parse_args(argv: list[str]) -> TestArgs:
             paths.append(token)
             index += 1
             continue
-        if token not in allowed:
+        if token not in allowed and not (token == PLAYGROUND and command == RUN):
             raise ValueError(f"hiro test {command} does not take {token}.\n{USAGE}")
+        if token == PLAYGROUND:
+            options[token] = "true"
+            index += 1
+            continue
         if index + 1 >= len(rest):
             raise ValueError(f"{token} needs a value.\n{USAGE}")
         if token in REPEATED_FLAGS:
@@ -109,6 +126,6 @@ def parse_args(argv: list[str]) -> TestArgs:
         else:
             options[token] = rest[index + 1]
         index += 2
-    if not paths:
+    if not paths and PLAYGROUND not in options:
         raise ValueError(f"hiro test {command} needs at least one file or folder.\n{USAGE}")
     return _check(TestArgs(command, paths, options, headers))

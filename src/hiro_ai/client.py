@@ -43,6 +43,7 @@ from hiro_ai.resources.base import Awaitable, Call
 from hiro_ai.resources.connectors import CONNECTORS_PATH, Connectors
 from hiro_ai.resources.dev_space import DEV_SPACE_PATH, DevSpace
 from hiro_ai.resources.governance import Incidents, Operations, Policy, Receipts
+from hiro_ai.resources.guardrails import Guardrails
 from hiro_ai.resources.shared_context import SharedWorkspace
 from hiro_ai.resources.templates import TEMPLATES_PATH, Templates
 from hiro_ai.resources.workspace import (
@@ -188,6 +189,9 @@ class _Workspace[R]:
 
         self.policy: Policy[R] = Policy("/v1/policy", call)
         """Policy rules that allow, hold or deny tool calls."""
+
+        self.guardrails: Guardrails[R] = Guardrails("/v1/guardrails", call)
+        """Run text through the workspace's guardrail policies (``guardrails.check``)."""
 
         self.instances: Instances[R] = Instances(INSTANCES_PATH, call)
         self.documents: Documents[R] = Documents(DOCUMENTS_PATH, call)

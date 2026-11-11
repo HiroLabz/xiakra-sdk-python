@@ -319,7 +319,7 @@ def test_init_never_raises_into_the_app(
     assert RUNTIME_KEY not in caplog.text
     with observe.trace() as span:
         assert span is None
-    assert observe.flush() is True
+    assert observe.flush().ok
 
 
 def test_init_without_the_observe_extra_warns_instead_of_raising(
@@ -469,7 +469,7 @@ def test_the_key_travels_only_in_the_authorization_header(
         fake_openai(COMPLETION).chat.completions.create(
             model="gpt-4o-mini", messages=[{"role": "user", "content": "hi"}]
         )
-    assert observe.flush() is True
+    assert observe.flush().ok
 
     assert _Collector.requests
     for headers, body in _Collector.requests:
@@ -525,7 +525,7 @@ def test_the_exit_flush_is_registered_once(
     assert observe.init(api_key=RUNTIME_KEY, base_url="https://api.test") is True
     assert observe.init(api_key=RUNTIME_KEY, base_url="https://api.test") is True
 
-    assert registered == [observe._flush_at_exit]
+    assert registered.count(observe._flush_at_exit) == 1
 
 
 def test_the_exit_flush_never_raises(monkeypatch: pytest.MonkeyPatch):
