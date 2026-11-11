@@ -21,6 +21,20 @@ from hiro_ai.retry import Jitter, full_jitter
 from hiro_ai.transport import ConnectionPool
 
 
+class _MaskedKey(str):
+    """A ``str`` that prints as ``'***'``, so a printed ``vars(config)`` never shows the key.
+
+    It is still the key for every other use: it compares equal to it, formats as it and is
+    sent as it, so the ``Authorization`` header and the public ``api_key: str`` type do not
+    change.
+    """
+
+    __slots__ = ()
+
+    def __repr__(self) -> str:
+        return "'***'"
+
+
 @dataclass(frozen=True)
 class ClientConfig:
     """Everything a request needs, resolved once.
@@ -28,9 +42,12 @@ class ClientConfig:
     ``pool`` carries the connections rather than the client object because every handle
     the SDK hands out — an agent, a namespace, the generated module — is given a config
     and nothing else, so this is the only place they can all share one pool from.
+
+    ``api_key`` is left out of the repr, as ``pool`` is, and is held as a masked ``str``, so
+    the key never reaches a log line, a traceback or a ``repr(vars(client))``.
     """
 
-    api_key: str
+    api_key: str = field(repr=False)
     base_url: str
     product: str = DEFAULT_PRODUCT
     timeout_s: float = REQUEST_TIMEOUT_S
@@ -39,6 +56,11 @@ class ClientConfig:
     headers: Mapping[str, str] = field(default_factory=dict)
     jitter: Jitter = field(default=full_jitter)
     pool: ConnectionPool = field(default_factory=ConnectionPool, compare=False, repr=False)
+
+    def __post_init__(self) -> None:
+        """Wrap the key so that printing the config's ``__dict__`` masks it too."""
+        if not isinstance(self.api_key, _MaskedKey):
+            object.__setattr__(self, "api_key", _MaskedKey(self.api_key))
 
 
 @dataclass(frozen=True)

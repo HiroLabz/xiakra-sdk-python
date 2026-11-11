@@ -756,6 +756,8 @@ except HiroError as error:
 | `HIRO_CONSOLE_URL` | `console.` + the API domain | console link `hiro tools` prints |
 | `HIRO_TOOL_SECRET_<NAME>` | — | a secret for `hiro tools run`; wins over `.env` |
 
+The key is held on `client.config.api_key`, left out of the config's `repr` and masked in `vars()`; it is sent only in the `Authorization` header.
+
 ## Governance
 
 Workspace-wide groups for oversight. They need an API key with the matching permissions.
