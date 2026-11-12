@@ -356,6 +356,7 @@
     "/v1/alerts/draft": "Alert drafts are written by the console's alert editor; the SDK has no use for them yet.",
     "/v1/alerts/{rule_id}/test": "SDK GAP: alerts.list / .create / .update / .catalog are in the facade, but the rule they mint cannot be test-fired from code, so nothing verifies the webhook or address before it has to work. Close it with alerts.test.",
     "/v1/annotation-queues": "A workspace-wide list of review queues across agents, behind the Review inbox on the console's Review screen. The facade lists one agent's queues.",
+    "/v1/billing/summary": "Session-only; API keys refused: the workspace's plan, subscription, credit balance, seats and agent cap, guarded by VIEW with session_only, so an API key is answered 403. Reach it through raw with a console session.",
     "/v1/chat/completions": "OpenAI-compatible: point an OpenAI client at this base URL rather than duplicating that ecosystem here.",
     "/v1/comments/{comment_id}": "Editing or deleting a comment is author or moderator housekeeping in the console. Spec section 6 gives SDK callers comment() to add one, which the facade covers at /v1/comments.",
     "/v1/connectors/keys": "Workspace credential administration; applications should use the agent-scoped connections.keys facade.",
