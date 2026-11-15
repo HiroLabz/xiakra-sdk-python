@@ -827,6 +827,31 @@ If your app already has its own OpenTelemetry `TracerProvider`, LangSmith adds i
 that provider instead, so they do not reach Hiro through these variables. Add Hiro's OTLP
 exporter to that provider, or use `observe`.
 
+### Manage its instructions in Studio: `hiro_ai.connect()`
+
+Keep your agent code and edit its instructions in Xiakra Studio. Publish there and every
+running copy picks the change up within about 30 seconds, with no redeploy.
+
+```python
+import hiro_ai
+
+agent = hiro_ai.connect(fallback_instructions="You are a helpful support agent.")
+
+system_prompt = agent.instructions   # the version published for this environment
+agent.version                        # 3, or None while running on the fallback
+agent.source                         # "live", "cache" or "fallback"
+```
+
+- It reads `HIRO_OBSERVE_KEY`, `HIRO_AGENT_ID` and `HIRO_API_BASE` (or `api_key=`,
+  `agent_id=`, `base_url=`). The key needs the `connected:config` scope. Keys created on the
+  connect page have it; older keys only send traces.
+- Each environment (development, production) is served the version pinned to it. Publishing
+  updates development; production changes only when you promote a version in Studio.
+- If Xiakra is unreachable, the agent keeps the version it has, then the last copy saved in
+  `.xiakra/cache/`, then `fallback_instructions`. Polling never raises; check `agent.source`.
+- When `observe.init()` is running, new spans carry `xiakra.config_version`, so traces show
+  which instructions produced them.
+
 ### Read runs back, score them, move them
 
 ```python
