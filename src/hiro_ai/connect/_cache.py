@@ -6,11 +6,12 @@ import json
 import logging
 import os
 import tempfile
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
 LOGGER = logging.getLogger("hiro_ai.connect")
+DEFAULT_TIMEOUT = 600
 
 
 @dataclass(frozen=True)
@@ -21,6 +22,16 @@ class CachedConfig:
     instructions: str
     variables: dict[str, str]
     fetched_at: str
+    tools: list[dict[str, Any]] = field(default_factory=list)
+    """Xiakra-managed tools: ``key``, ``name``, ``description``, ``input_schema``."""
+    guardrails: dict[str, Any] | None = None
+    """``None`` when no guardrail checks are configured for this environment."""
+    approval_rules: list[dict[str, str]] = field(default_factory=list)
+    """Tool patterns whose calls are checked with Xiakra before they run."""
+    fail_modes: dict[str, str] = field(
+        default_factory=lambda: {"guardrails": "open", "approvals": "closed"}
+    )
+    approval_timeout_seconds: int = 600
 
 
 def cache_path(cache_dir: str | os.PathLike[str], agent_id: str) -> Path:
@@ -42,9 +53,42 @@ def _parse(raw: Any, agent_id: str) -> CachedConfig | None:
             instructions=str(raw["instructions"]),
             variables={str(k): str(v) for k, v in variables.items()},
             fetched_at=str(raw.get("fetched_at", "")),
+            **gate_fields(raw),
         )
     except (KeyError, TypeError, ValueError):
         return None
+
+
+def gate_fields(raw: dict[str, Any]) -> dict[str, Any]:
+    """The tool and gate fields of a config body or cache file, tolerating older shapes."""
+    tools = raw.get("tools")
+    rules = raw.get("approval_rules")
+    modes = raw.get("fail_modes")
+    guardrails = raw.get("guardrails")
+    timeout = raw.get("approval_timeout_seconds")
+    return {
+        "tools": _dicts(tools),
+        "guardrails": guardrails if isinstance(guardrails, dict) else None,
+        "approval_rules": [
+            {
+                "tool_pattern": str(rule.get("tool_pattern", "")),
+                "outcome": str(rule.get("outcome", "")),
+            }
+            for rule in _dicts(rules)
+            if rule.get("tool_pattern")
+        ],
+        "fail_modes": {
+            "guardrails": str((modes if isinstance(modes, dict) else {}).get("guardrails", "open")),
+            "approvals": str((modes if isinstance(modes, dict) else {}).get("approvals", "closed")),
+        },
+        "approval_timeout_seconds": (
+            int(timeout) if isinstance(timeout, int) and timeout > 0 else DEFAULT_TIMEOUT
+        ),
+    }
+
+
+def _dicts(value: Any) -> list[dict[str, Any]]:
+    return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
 
 
 def read_cache(path: Path, agent_id: str) -> CachedConfig | None:

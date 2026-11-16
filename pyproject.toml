@@ -69,5 +69,5 @@ strict = true
 mypy_path = "src"
 
 [[tool.mypy.overrides]]
-module = ["openinference.*", "pydantic_ai.*"]
+module = ["openinference.*", "pydantic_ai.*", "langchain_core.*"]
 ignore_missing_imports = true
