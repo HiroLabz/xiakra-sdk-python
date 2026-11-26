@@ -28,6 +28,7 @@ from hiro_ai.agent_resources import (
 )
 from hiro_ai.agent_stream import AgentStream, AsyncAgentStream
 from hiro_ai.client import AsyncClient, Client, ClientOptions, resolve_config
+from hiro_ai.connect import ConnectedAgent, connect
 from hiro_ai.constants import ALL_TOOLS_KEY, NO_TOOLS_KEY
 from hiro_ai.errors import (
     AgentIdError,
@@ -195,6 +196,7 @@ __all__ = [
     "ClientOptions",
     "Collection",
     "ConfigSource",
+    "ConnectedAgent",
     "ConnectionPool",
     "ConversationMessage",
     "ForkResult",
@@ -262,6 +264,7 @@ __all__ = [
     "no_jitter",
     "request",
     "request_id_of",
+    "connect",
     "resolve_config",
     "seed_jitter",
     "segment",
