@@ -491,6 +491,8 @@
     "/v1/workspace-settings/ingest-masks": "Workspace ingest masks on the console's Data settings screen; spec section 6 names no SDK method. Client-side scrubbing is observe's anonymize_fields.",
     "/v1/workspace-templates/deploy-channels": "Console deploy picker (GAP-13): lists which channels the signed-in workspace can deploy a template to.",
     "/v1/workspace-templates/{template_id}/deploy": "Console one-click deploy (GAP-13); the SDK already covers install, publish, keys and the share link separately.",
-    "/v1/agents/{agent_id}/datasets/{dataset_id}/duplicate": "Copies a question set with its questions and columns, from the Duplicate action on the console's Tests screen. The facade creates a set and adds questions; no SDK journey clones one."
+    "/v1/agents/{agent_id}/datasets/{dataset_id}/duplicate": "Copies a question set with its questions and columns, from the Duplicate action on the console's Tests screen. The facade creates a set and adds questions; no SDK journey clones one.",
+    "/v1/agents/{agent_id}/mcp-tools/{tool_key}": "One connected-app tool's argument schema, read by the console's canvas Tool block; SDK callers list tools with include_schema instead.",
+    "/v1/dojo/mcp/enroll": "Called by the Dojo game on a player's first open to register Hiro's managed Dojo MCP server; the game SDK covers it, not the general SDKs."
   }
 }
