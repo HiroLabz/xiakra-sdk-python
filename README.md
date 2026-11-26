@@ -827,6 +827,66 @@ If your app already has its own OpenTelemetry `TracerProvider`, LangSmith adds i
 that provider instead, so they do not reach Hiro through these variables. Add Hiro's OTLP
 exporter to that provider, or use `observe`.
 
+### Manage its instructions in Studio: `hiro_ai.connect()`
+
+Keep your agent code and edit its instructions in Xiakra Studio. Publish there and every
+running copy picks the change up within about 30 seconds, with no redeploy.
+
+```python
+import hiro_ai
+
+agent = hiro_ai.connect(fallback_instructions="You are a helpful support agent.")
+
+system_prompt = agent.instructions   # the version published for this environment
+agent.version                        # 3, or None while running on the fallback
+agent.source                         # "live", "cache" or "fallback"
+```
+
+- It reads `HIRO_OBSERVE_KEY`, `HIRO_AGENT_ID` and `HIRO_API_BASE` (or `api_key=`,
+  `agent_id=`, `base_url=`). Keys created on the connect page carry the scopes
+  `connected:config`, `connected:tools` and `connected:gates`. Older keys only send traces.
+- Each environment (development, production) is served the version pinned to it. Publishing
+  updates development; production changes only when you promote a version in Studio.
+- If Xiakra is unreachable, the agent keeps the version it has, then the last copy saved in
+  `.xiakra/cache/`, then `fallback_instructions`. Polling never raises; check `agent.source`.
+- When `observe.init()` is running, new spans carry `xiakra.config_version`, so traces show
+  which instructions produced them.
+
+### Tools and gates from Studio
+
+```python
+agent.register_tools(tools)               # show your code's tools in Studio (schemas only)
+tools = [agent.gate(t) for t in tools]    # hold calls a rule in Studio says need approval
+
+verdict = agent.check_input(user_message) # guardrails, once Studio turns them on
+if not verdict.allowed:
+    return "I can't help with that."
+user_message = verdict.text(user_message) # the redacted text, when a check redacted it
+
+reply = agent.tool("slack_get_message")(channel="C1", timestamp="1.2")  # runs in Xiakra
+```
+
+- `register_tools` reads LangChain, LangGraph and CrewAI tools, OpenAI Agents SDK
+  `FunctionTool`, Pydantic AI `Tool`, OpenAI and Anthropic tool dicts, and plain functions. It
+  sends only names, descriptions and input schemas. Studio's **Tools** tab then shows each
+  tool's calls, error rate, latency and cost, and suggests a native Xiakra tool when one
+  matches.
+- `gate(tool)` wraps a function (sync or async), a LangChain tool or an OpenAI Agents SDK
+  tool. A call that no rule names runs without a network call. A held call waits in the
+  console's **Approvals** inbox until a person decides, up to the timeout set in Studio, and
+  is refused when it is rejected, expires or times out. A refused call returns
+  `"Tool call refused: ..."` to the model; pass `on_refuse="raise"` to raise `ToolCallRefused`
+  instead. For Pydantic AI and CrewAI, gate the function before you make it a tool.
+- When Xiakra cannot be reached, each gate follows the fail mode set in Studio. Guardrails let
+  text through by default; approvals refuse the call by default.
+- `agent.tools` lists the Xiakra-managed tools published for this environment. They run in
+  Xiakra with the workspace's connected apps and use credits the same way a hosted agent's
+  tool calls do. `as_langchain()`, `openai_schema()` and `anthropic_schema()` adapt them.
+- With `capture_content=False` (on `connect()` or `observe.init()`), guardrail trips keep only
+  a hash, and approvers see the tool's name without its arguments.
+- The SDK tells Xiakra which gates this process applies, so Studio shows a gate as enforced
+  only when your code applies it.
+
 ### Read runs back, score them, move them
 
 ```python
