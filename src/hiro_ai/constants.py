@@ -45,7 +45,7 @@ LANGUAGE_HEADER = "X-Hiro-Lang"
 PACKAGE_VERSION_HEADER = "X-Hiro-Package-Version"
 RUNTIME_HEADER = "X-Hiro-Runtime"
 RUNTIME_VERSION_HEADER = "X-Hiro-Runtime-Version"
-USER_AGENT_PRODUCT = "hiro-ai-python"
+USER_AGENT_PRODUCT = "xiakra-sdk-python"
 SDK_LANGUAGE = "python"
 """What every request says about the client sending it.
 
