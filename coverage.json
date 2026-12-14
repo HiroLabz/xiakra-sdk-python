@@ -528,6 +528,7 @@
     "/v1/onboarding/complete": "First-run onboarding for a signed-in person (C# SDK for Hiro Dojo); an API key has no onboarding. Reach it through raw.",
     "/v1/agents/{agent_id}/mcp-tools/{tool_key}": "One connected-app tool's argument schema, read by the console's canvas Tool block; SDK callers list tools with include_schema instead.",
     "/v1/dojo/mcp/enroll": "Called by the Dojo game on a player's first open to register Hiro's managed Dojo MCP server; the game SDK covers it, not the general SDKs.",
-    "/v1/me/pro-mode": "The signed-in person's Pro Mode level and modules (console session only; API keys are refused, like /v1/billing/summary). Reach it through raw from a console session."
+    "/v1/me/pro-mode": "The signed-in person's Pro Mode level and modules (console session only; API keys are refused, like /v1/billing/summary). Reach it through raw from a console session.",
+    "/v1/agents/{agent_id}/datasets/{dataset_id}/examples:bulk-delete": "SDK GAP: deleting several test cases at once was added for the console's test sets page; the API deletes none when any id is not the dataset's. Close it with datasets.examples.delete_many."
   }
 }
